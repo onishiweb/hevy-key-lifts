@@ -67,7 +67,7 @@
 
 .tooltip {
   position: absolute;
-  bottom: 6px;
+  bottom: -4px;
   display: flex;
   flex-direction: column;
   gap: 2px;
