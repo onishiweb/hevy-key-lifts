@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import { data, Form } from "react-router";
+import { data, Form, Link } from "react-router";
 import { db } from "~/db/client.server";
-import { users } from "~/db/schema";
+import { syncState, users } from "~/db/schema";
 import { hevyGet } from "~/hevy/client.server";
 import { HevyReauthRequired } from "~/hevy/tokens.server";
 import { destroySession, getSession } from "~/lib/session.server";
@@ -33,7 +33,17 @@ export async function loader({ request }: Route.LoaderArgs) {
     );
   }
 
-  // Temporary live check that the stored token works (until /sync exists).
+  const [sync] = await db
+    .select({ status: syncState.status, lastSyncedAt: syncState.lastSyncedAt })
+    .from(syncState)
+    .where(eq(syncState.userId, userId));
+  const syncSummary = !sync?.lastSyncedAt
+    ? sync?.status === "running" || sync?.status === "queued"
+      ? "Sync in progress"
+      : "Not synced yet"
+    : `Last synced ${sync.lastSyncedAt.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC`;
+
+  // Live check that the stored token still works.
   try {
     const { workout_count } = await hevyGet<{ workout_count: number }>(
       userId,
@@ -44,6 +54,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       name: user.displayName,
       unit: user.unitPref,
       workoutCount: workout_count,
+      syncSummary,
     };
   } catch (error) {
     if (error instanceof HevyReauthRequired) {
@@ -55,6 +66,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       name: user.displayName,
       unit: user.unitPref,
       workoutCount: null,
+      syncSummary,
     };
   }
 }
@@ -97,6 +109,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             {loaderData.workoutCount === null
               ? "Couldn't reach Hevy just now."
               : `${loaderData.workoutCount} workouts in Hevy.`}
+          </p>
+          <p>
+            {loaderData.syncSummary} · <Link to="/sync">Sync status</Link>
           </p>
           <Form method="post" action="/auth/disconnect">
             <button type="submit" className={styles.secondary}>

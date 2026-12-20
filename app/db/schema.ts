@@ -20,7 +20,12 @@ const pgTable = snakeCase.table;
 export const unitPref = pgEnum("unit_pref", ["kg", "lb"]);
 export const sex = pgEnum("sex", ["m", "f"]);
 export const equipment = pgEnum("equipment", ["raw", "equipped"]);
-export const syncStatus = pgEnum("sync_status", ["idle", "running", "error"]);
+export const syncStatus = pgEnum("sync_status", [
+  "idle",
+  "queued",
+  "running",
+  "error",
+]);
 export const lift = pgEnum("lift", ["squat", "bench", "deadlift"]);
 export const mappingKind = pgEnum("mapping_kind", [
   "competition",
@@ -59,9 +64,19 @@ export const syncState = pgTable("sync_state", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   status: syncStatus().notNull().default("idle"),
+  /** Last time a full or incremental sync finished. */
   lastSyncedAt: timestamp({ withTimezone: true }),
-  lastWorkoutCursor: text(),
   error: text(),
+  // Initial-sync progress. Hevy pages newest-first, 10 per page.
+  /** Next /v1/workouts page to fetch (resume point); null when not mid-sync. */
+  nextPage: integer(),
+  totalWorkouts: integer(),
+  syncedWorkouts: integer().notNull().default(0),
+  startedAt: timestamp({ withTimezone: true }),
+  /** Updated while a sync runs; a stale heartbeat means the run died. */
+  heartbeatAt: timestamp({ withTimezone: true }),
+  /** Incremental sync reads /v1/workouts/events?since= this. Must always be passed. */
+  eventsSince: timestamp({ withTimezone: true }),
 });
 
 export const workouts = pgTable(
@@ -74,6 +89,9 @@ export const workouts = pgTable(
     startedAt: timestamp({ withTimezone: true }).notNull(),
     endedAt: timestamp({ withTimezone: true }),
     title: text(),
+    routineId: text(),
+    /** Hevy's updated_at, to skip unchanged workouts on resync. */
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
     // Original Hevy payload, so data can be reprocessed without a resync.
     raw: jsonb().notNull(),
   },
@@ -83,7 +101,8 @@ export const workouts = pgTable(
 export const sets = pgTable(
   "sets",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    /** Deterministic "<workoutId>:<exerciseIndex>:<setIndex>" so resyncs are plain upserts. */
+    id: text().primaryKey(),
     workoutId: text()
       .notNull()
       .references(() => workouts.id, { onDelete: "cascade" }),
@@ -92,6 +111,7 @@ export const sets = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     exerciseTemplateId: text().notNull(),
     exerciseTitle: text().notNull(),
+    exerciseIndex: integer().notNull(),
     setIndex: integer().notNull(),
     setType: text().notNull(), // warmup | normal | failure | dropset (per Hevy)
     weightKg: real(),
@@ -100,6 +120,7 @@ export const sets = pgTable(
     performedAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [
+    index("sets_workout_idx").on(t.workoutId),
     index("sets_user_template_performed_idx").on(
       t.userId,
       t.exerciseTemplateId,

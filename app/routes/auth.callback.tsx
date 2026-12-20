@@ -1,9 +1,13 @@
 import { timingSafeEqual } from "node:crypto";
 import { data, Link, redirect } from "react-router";
+import { eq } from "drizzle-orm";
+import { db } from "~/db/client.server";
+import { syncState } from "~/db/schema";
 import { completeConnect } from "~/hevy/connect.server";
 import { HevyOAuthError, resolveRedirectUri } from "~/hevy/oauth";
 import { env } from "~/lib/env.server";
 import { commitSession, getSession, oauthStateCookie } from "~/lib/session.server";
+import { enqueueInitialSync } from "~/sync/trigger.server";
 import type { Route } from "./+types/auth.callback";
 
 function sameState(a: unknown, b: string | null): boolean {
@@ -47,6 +51,15 @@ export async function loader({ request }: Route.LoaderArgs) {
     const headers = new Headers();
     headers.append("Set-Cookie", clearState);
     headers.append("Set-Cookie", await commitSession(session));
+    // First connection (never synced): start the import and show progress.
+    const [state] = await db
+      .select({ lastSyncedAt: syncState.lastSyncedAt })
+      .from(syncState)
+      .where(eq(syncState.userId, userId));
+    if (!state?.lastSyncedAt) {
+      await enqueueInitialSync(userId, url.origin);
+      return redirect("/sync", { headers });
+    }
     return redirect("/", { headers });
   } catch (error) {
     console.error(`Hevy connect failed: ${String(error)}`);
