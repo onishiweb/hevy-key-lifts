@@ -4,7 +4,7 @@ import { localPoint } from "@visx/event";
 import { Group } from "@visx/group";
 import { scaleLinear, scaleUtc } from "@visx/scale";
 import { LinePath } from "@visx/shape";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatDate, formatWeight, toUnit, type Unit } from "~/lib/format";
 import styles from "./LiftTrendChart.module.css";
 
@@ -137,6 +137,13 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
     return m;
   }, [singles]);
 
+  // Readout width, measured after render so it can be centred on the crosshair.
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const [tooltipWidth, setTooltipWidth] = useState(0);
+  useLayoutEffect(() => {
+    setTooltipWidth(tooltipRef.current?.offsetWidth ?? 0);
+  }, [active, width]);
+
   if (stops.length === 0) {
     return <p className={styles.empty}>No competition squat, bench or deadlift sets in this range.</p>;
   }
@@ -157,6 +164,8 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
 
   const activeDate = active !== null ? stops[active] : undefined;
   const activeX = activeDate ? x(toTime(activeDate)) : 0;
+  // Centred on the crosshair, kept inside the chart.
+  const tooltipLeft = Math.max(0, Math.min(MARGIN.left + activeX - tooltipWidth / 2, width - tooltipWidth));
   const hasBreaks = lifts.some((l) => (series[l.id] ?? []).some((p) => p.breakBefore && p.date >= start));
 
   function nearestIndex(mouseX: number) {
@@ -197,6 +206,50 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
         <li className={styles.legendNote}>Lines: best e1RM over the previous {windowLabel} (estimated)</li>
       </ul>
       )}
+
+      {/* Hover readout: sits in a reserved band above the plot so it never covers the data. */}
+      <div className={`${styles.readout} ${compact ? styles.readoutCompact : ""}`}>
+        {activeDate && (
+          <div
+            ref={tooltipRef}
+            className={styles.tooltip}
+            role="status"
+            style={{ left: tooltipLeft }}
+          >
+            <span className={styles.tooltipDate}>{formatDate(activeDate)}</span>
+            {lifts.map((l) => {
+              const st = statusAt(series[l.id] ?? [], activeDate, windowDays);
+              const single = singlesByDate.get(activeDate)?.find((s) => s.lift === l.id);
+              return (
+                <div key={l.id} className={styles.tooltipRow}>
+                  <svg width="12" height="8" aria-hidden="true">
+                    <line x1="0" x2="12" y1="4" y2="4" stroke={l.color} strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                  {st.kind === "none" ? (
+                    <>
+                      <strong>—</strong>
+                      <span className={styles.tooltipName}>{l.label}</span>
+                    </>
+                  ) : st.kind === "stale" ? (
+                    <span className={styles.tooltipName}>
+                      {l.label}: no sets for {st.weeks} weeks (last {formatWeight(st.kg, unit)}, {formatDate(st.since)})
+                    </span>
+                  ) : (
+                    <>
+                      <strong>{formatWeight(st.kg, unit)}</strong>
+                      <span className={styles.tooltipName}>
+                        {l.label}
+                        {st.kind === "carried" && ` · as of ${formatDate(st.since)}`}
+                        {single && ` · single ${formatWeight(single.weightKg, unit)}${single.rpe !== null ? ` @${single.rpe}` : ""}`}
+                      </span>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       <div className={styles.plot}>
         <svg
@@ -292,7 +345,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
               ))}
 
             {activeDate && (
-              <line x1={activeX} x2={activeX} y1={0} y2={innerH} stroke="var(--chart-axis)" strokeWidth={1} shapeRendering="crispEdges" />
+              <line x1={activeX} x2={activeX} y1={-MARGIN.top} y2={innerH} stroke="var(--chart-axis)" strokeWidth={1} shapeRendering="crispEdges" />
             )}
 
             <AxisLeft
@@ -338,45 +391,6 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
           </Group>
         </svg>
 
-        {activeDate && (
-          <div
-            className={styles.tooltip}
-            role="status"
-            style={{ left: Math.min(MARGIN.left + activeX + 12, width - 230), top: MARGIN.top }}
-          >
-            <div className={styles.tooltipDate}>{formatDate(activeDate)}</div>
-            {lifts.map((l) => {
-              const st = statusAt(series[l.id] ?? [], activeDate, windowDays);
-              const single = singlesByDate.get(activeDate)?.find((s) => s.lift === l.id);
-              return (
-                <div key={l.id} className={styles.tooltipRow}>
-                  <svg width="12" height="8" aria-hidden="true">
-                    <line x1="0" x2="12" y1="4" y2="4" stroke={l.color} strokeWidth="2" strokeLinecap="round" />
-                  </svg>
-                  {st.kind === "none" ? (
-                    <>
-                      <strong>—</strong>
-                      <span className={styles.tooltipName}>{l.label}</span>
-                    </>
-                  ) : st.kind === "stale" ? (
-                    <span className={styles.tooltipName}>
-                      {l.label}: no sets for {st.weeks} weeks (last {formatWeight(st.kg, unit)}, {formatDate(st.since)})
-                    </span>
-                  ) : (
-                    <>
-                      <strong>{formatWeight(st.kg, unit)}</strong>
-                      <span className={styles.tooltipName}>
-                        {l.label}
-                        {st.kind === "carried" && ` · as of ${formatDate(st.since)}`}
-                        {single && ` · single ${formatWeight(single.weightKg, unit)}${single.rpe !== null ? ` @${single.rpe}` : ""}`}
-                      </span>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       <details className={styles.table}>
