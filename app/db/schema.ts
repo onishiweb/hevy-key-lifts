@@ -1,0 +1,154 @@
+import {
+  date,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+// All weights are stored in kg (PLAN.md principle 5).
+
+export const unitPref = pgEnum("unit_pref", ["kg", "lb"]);
+export const sex = pgEnum("sex", ["m", "f"]);
+export const equipment = pgEnum("equipment", ["raw", "equipped"]);
+export const syncStatus = pgEnum("sync_status", ["idle", "running", "error"]);
+export const lift = pgEnum("lift", ["squat", "bench", "deadlift"]);
+export const mappingKind = pgEnum("mapping_kind", [
+  "competition",
+  "variation",
+  "ignore",
+]);
+export const source = pgEnum("source", ["auto", "user"]);
+export const bodyweightSource = pgEnum("bodyweight_source", ["hevy", "manual"]);
+
+export const users = pgTable("users", {
+  id: uuid().primaryKey().defaultRandom(),
+  hevyUserId: text().notNull().unique(),
+  displayName: text(),
+  unitPref: unitPref().notNull().default("kg"),
+  sex: sex(),
+  equipment: equipment().notNull().default("raw"),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
+export const oauthTokens = pgTable("oauth_tokens", {
+  userId: uuid()
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  // Encrypted at rest; never store plaintext tokens.
+  accessToken: text().notNull(),
+  refreshToken: text().notNull(),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+});
+
+export const syncState = pgTable("sync_state", {
+  userId: uuid()
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  status: syncStatus().notNull().default("idle"),
+  lastSyncedAt: timestamp({ withTimezone: true }),
+  lastWorkoutCursor: text(),
+  error: text(),
+});
+
+export const workouts = pgTable(
+  "workouts",
+  {
+    id: text().primaryKey(), // Hevy workout id
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    startedAt: timestamp({ withTimezone: true }).notNull(),
+    endedAt: timestamp({ withTimezone: true }),
+    title: text(),
+    // Original Hevy payload, so data can be reprocessed without a resync.
+    raw: jsonb().notNull(),
+  },
+  (t) => [index("workouts_user_started_idx").on(t.userId, t.startedAt)],
+);
+
+export const sets = pgTable(
+  "sets",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workoutId: text()
+      .notNull()
+      .references(() => workouts.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    exerciseTemplateId: text().notNull(),
+    exerciseTitle: text().notNull(),
+    setIndex: integer().notNull(),
+    setType: text().notNull(), // warmup | normal | failure | dropset (per Hevy)
+    weightKg: real(),
+    reps: integer(),
+    rpe: real(),
+    performedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("sets_user_template_performed_idx").on(
+      t.userId,
+      t.exerciseTemplateId,
+      t.performedAt,
+    ),
+  ],
+);
+
+export const exerciseMapping = pgTable(
+  "exercise_mapping",
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    exerciseTemplateId: text().notNull(),
+    lift: lift(), // null = not a S/B/D movement
+    kind: mappingKind().notNull(),
+    source: source().notNull().default("auto"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.exerciseTemplateId] })],
+);
+
+export const bodyweights = pgTable(
+  "bodyweights",
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    date: date().notNull(),
+    kg: real().notNull(),
+    source: bodyweightSource().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.date] })],
+);
+
+export const blocks = pgTable(
+  "blocks",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    startDate: date().notNull(),
+    endDate: date(),
+    source: source().notNull().default("auto"),
+  },
+  (t) => [index("blocks_user_start_idx").on(t.userId, t.startDate)],
+);
+
+export const meets = pgTable("meets", {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: uuid()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text().notNull(),
+  date: date().notNull(),
+  federation: text(),
+});
