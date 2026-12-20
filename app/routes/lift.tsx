@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react";
 import { data, Link } from "react-router";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
-import { Logo } from "~/components/Logo";
-import { ThemeToggle } from "~/components/ThemeToggle";
 import { LIFTS, type Lift } from "~/disciplines/powerlifting";
 import type { DailyBest } from "~/domain/history";
 import { currentBests, DEFAULT_WINDOW_DAYS, liftSeries, variationSummaries } from "~/domain/totals";
@@ -81,18 +79,6 @@ export default function LiftPage({ loaderData: d }: Route.ComponentProps) {
 
   return (
     <main className={styles.main}>
-      <div className={styles.topbar}>
-      <nav className={styles.crumbs} aria-label="Breadcrumb">
-        <Link to="/dashboard" className={styles.brand}>
-          <Logo height={22} />
-          Key Lifts
-        </Link>
-        <span aria-hidden="true" className={styles.muted}>/</span>
-        <span aria-current="page">{meta.label}</span>
-      </nav>
-        <ThemeToggle />
-      </div>
-
       <h1 className={styles.title}>
         <svg width="20" height="10" aria-hidden="true">
           <line x1="1" x2="19" y1="5" y2="5" stroke={meta.color} strokeWidth="3" strokeLinecap="round" />

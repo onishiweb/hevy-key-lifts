@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm";
-import { ThemeToggle } from "~/components/ThemeToggle";
 import { useEffect } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 import { db } from "~/db/client.server";
@@ -63,9 +62,6 @@ export default function Sync({ loaderData }: Route.ComponentProps) {
 
   return (
     <main className={styles.main}>
-      <div className={styles.topbar}>
-        <ThemeToggle />
-      </div>
       <h1>Sync with Hevy</h1>
 
       {active && (

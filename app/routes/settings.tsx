@@ -1,8 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { useMemo, useState } from "react";
 import { data, Form, Link, useFetcher, useNavigation, useRouteLoaderData } from "react-router";
-import { Logo } from "~/components/Logo";
-import { applyTheme, ThemeToggle } from "~/components/ThemeToggle";
+import { applyTheme } from "~/components/ThemeToggle";
 import { db } from "~/db/client.server";
 import { bodyweights, exerciseMapping, users } from "~/db/schema";
 import { LIFTS, powerlifting, type Lift } from "~/disciplines/powerlifting";
@@ -166,18 +165,6 @@ export default function Settings({ loaderData: d, actionData }: Route.ComponentP
 
   return (
     <main className={styles.main}>
-      <div className={styles.topbar}>
-      <nav className={styles.crumbs} aria-label="Breadcrumb">
-        <Link to="/dashboard" className={styles.brand}>
-          <Logo height={22} />
-          Key Lifts
-        </Link>
-        <span aria-hidden="true" className={styles.muted}>/</span>
-        <span aria-current="page">Settings</span>
-      </nav>
-        <ThemeToggle />
-      </div>
-
       <h1 className={styles.title}>Settings</h1>
 
       <section id="mapping" className={styles.card} aria-labelledby="mapping-heading">

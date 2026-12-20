@@ -3,6 +3,7 @@ import { db } from "~/db/client.server";
 import { bodyweights, sets, syncState, workouts } from "~/db/schema";
 import { HevyApiError, hevyGet } from "~/hevy/client.server";
 import { HevyReauthRequired } from "~/hevy/tokens.server";
+import { STALE_AFTER_MS } from "~/lib/sync-status";
 import type {
   HevyBodyMeasurementsPage,
   HevyWorkout,
@@ -18,7 +19,7 @@ const PAGE_SIZE = 10; // Hevy max for /v1/workouts and /v1/body_measurements
 /** Pause between requests. The 1,000 req / 5 min limit is per IP, shared by all users. */
 const REQUEST_GAP_MS = 350;
 /** A running sync whose heartbeat is older than this is considered dead. */
-export const STALE_AFTER_MS = 2 * 60_000;
+export { STALE_AFTER_MS };
 /** How far back to start the events cursor, to cover clock skew and in-flight saves. */
 const EVENTS_OVERLAP_MS = 5 * 60_000;
 

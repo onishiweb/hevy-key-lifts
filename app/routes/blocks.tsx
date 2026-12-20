@@ -1,7 +1,5 @@
 import { data, Form, Link, redirect, useNavigation, useSubmit } from "react-router";
 import { Delta } from "~/components/Delta";
-import { Logo } from "~/components/Logo";
-import { ThemeToggle } from "~/components/ThemeToggle";
 import { LIFTS, powerlifting, type Lift } from "~/disciplines/powerlifting";
 import { blockStats, decodeReason, type BlockLiftStats, type BlockReason } from "~/domain/blocks";
 import { utcDay } from "~/domain/history";
@@ -105,18 +103,6 @@ export default function Blocks({ loaderData: d, actionData }: Route.ComponentPro
 
   return (
     <main className={styles.main}>
-      <div className={styles.topbar}>
-      <nav className={styles.crumbs} aria-label="Breadcrumb">
-        <Link to="/dashboard" className={styles.brand}>
-          <Logo height={22} />
-          Key Lifts
-        </Link>
-        <span aria-hidden="true" className={styles.muted}>/</span>
-        <span aria-current="page">Blocks</span>
-      </nav>
-        <ThemeToggle />
-      </div>
-
       <header>
         <h1 className={styles.title}>Training blocks</h1>
         <p className={styles.muted}>

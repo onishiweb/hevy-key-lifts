@@ -2,8 +2,6 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Delta } from "~/components/Delta";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
-import { Logo } from "~/components/Logo";
-import { ThemeToggle } from "~/components/ThemeToggle";
 import { LIFTS, SCORE_LABEL, scoreTotal, type Lift } from "~/disciplines/powerlifting";
 import { prEvents, type BestSingle } from "~/domain/history";
 import { currentBests, DEFAULT_WINDOW_DAYS, liftSeries, nearestBodyweight, totalOf } from "~/domain/totals";
@@ -91,18 +89,7 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
 
   return (
     <main className={styles.main}>
-      <header className={styles.header}>
-        <h1 className={styles.brand}>
-          <Logo height={26} />
-          Key Lifts
-        </h1>
-        <nav className={styles.nav} aria-label="Account">
-          <span className={styles.muted}>Synced {formatDate(d.lastSyncedAt.slice(0, 10))}</span>
-          <Link to="/blocks">Blocks</Link>
-          <Link to="/settings">Settings</Link>
-          <ThemeToggle />
-        </nav>
-      </header>
+      <h1 className={styles.visuallyHidden}>Dashboard</h1>
 
       <section className={styles.totals} aria-labelledby="total-heading">
         <div>
