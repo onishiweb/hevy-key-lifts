@@ -4,27 +4,37 @@ import { localPoint } from "@visx/event";
 import { Group } from "@visx/group";
 import { scaleLinear, scaleUtc } from "@visx/scale";
 import { LinePath } from "@visx/shape";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formatDate, formatWeight, toUnit, type Unit } from "~/lib/format";
 import styles from "./LiftTrendChart.module.css";
 
 export type ChartLift = { id: string; label: string; color: string };
-export type ChartPoint = { date: string; values: Record<string, number | null> };
+export type ChartSeriesPoint = {
+  date: string;
+  e1rmKg: number;
+  breakBefore: boolean;
+  daysSincePrevious: number | null;
+  /** Today's current max (carries the line to the right edge); not a training day. */
+  isAsOf: boolean;
+};
 export type ChartSingle = { date: string; lift: string; weightKg: number; rpe: number | null };
 
 type Props = {
   lifts: readonly ChartLift[];
-  /** Rolling-window best e1RM per lift on each training day (kg). */
-  trend: readonly ChartPoint[];
+  /** Per lift: rolling-window best e1RM on each day that lift was trained (kg). */
+  series: Readonly<Record<string, readonly ChartSeriesPoint[]>>;
   /** Heaviest actual single per lift per day (kg). */
   singles: readonly ChartSingle[];
   unit: Unit;
-  windowLabel: string;
+  windowDays: number;
+  /** First date shown (ISO), or null for all data. */
+  from: string | null;
 };
 
 const HEIGHT = 300;
 const MARGIN = { top: 16, right: 88, bottom: 32, left: 48 };
 const LABEL_MIN_GAP = 16;
+const DAY_MS = 86_400_000;
 
 const toTime = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 const AXIS_FMT = new Intl.DateTimeFormat("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
@@ -42,26 +52,77 @@ function useWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
-export function LiftTrendChart({ lifts, trend, singles, unit, windowLabel }: Props) {
+/** Split a lift's points into continuous runs; a break starts a new run. */
+function runs(points: readonly ChartSeriesPoint[]) {
+  const out: ChartSeriesPoint[][] = [];
+  for (const p of points) {
+    if (out.length === 0 || p.breakBefore) out.push([p]);
+    else out[out.length - 1]!.push(p);
+  }
+  return out;
+}
+
+type LiftStatus =
+  | { kind: "none" }
+  | { kind: "session"; kg: number }
+  | { kind: "today"; kg: number }
+  | { kind: "carried"; kg: number; since: string }
+  | { kind: "stale"; kg: number; since: string; weeks: number };
+
+/** What a lift's line means on a given date (step semantics, honest about breaks). */
+function statusAt(points: readonly ChartSeriesPoint[], date: string, windowDays: number): LiftStatus {
+  let last: ChartSeriesPoint | null = null;
+  for (const p of points) {
+    if (p.date > date) break;
+    last = p;
+  }
+  if (!last) return { kind: "none" };
+  if (last.date === date) return last.isAsOf ? { kind: "today", kg: last.e1rmKg } : { kind: "session", kg: last.e1rmKg };
+  const days = Math.round((toTime(date) - toTime(last.date)) / DAY_MS);
+  return days > windowDays
+    ? { kind: "stale", kg: last.e1rmKg, since: last.date, weeks: Math.floor(days / 7) }
+    : { kind: "carried", kg: last.e1rmKg, since: last.date };
+}
+
+export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from }: Props) {
   const [wrapRef, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
+  const clipId = useId();
   const innerW = Math.max(0, width - MARGIN.left - MARGIN.right);
   const innerH = HEIGHT - MARGIN.top - MARGIN.bottom;
+  const windowLabel = `${windowDays / 7} weeks`;
+
+  const allDates = useMemo(() => {
+    const set = new Set<string>();
+    for (const l of lifts) for (const p of series[l.id] ?? []) set.add(p.date);
+    for (const s of singles) set.add(s.date);
+    return [...set].sort();
+  }, [lifts, series, singles]);
+
+  const start = from ?? allDates[0] ?? "";
+  const end = allDates[allDates.length - 1] ?? "";
+  // Hover stops: training days inside the range.
+  const stops = useMemo(() => allDates.filter((d) => d >= start), [allDates, start]);
 
   const { x, y } = useMemo(() => {
-    const times = trend.map((p) => toTime(p.date));
-    const values = [
-      ...trend.flatMap((p) => lifts.map((l) => p.values[l.id]).filter((v): v is number => v !== null)),
-      ...singles.map((s) => s.weightKg),
-    ].map((kg) => toUnit(kg, unit));
-    const lo = values.length ? Math.min(...values) : 0;
-    const hi = values.length ? Math.max(...values) : 100;
+    const values: number[] = [];
+    for (const l of lifts) {
+      const pts = series[l.id] ?? [];
+      // Points in range, plus the one carried in from before the range start.
+      const before = pts.filter((p) => p.date < start).at(-1);
+      for (const p of pts) if (p.date >= start) values.push(p.e1rmKg);
+      if (before && pts.some((p) => p.date >= start && !p.breakBefore)) values.push(before.e1rmKg);
+    }
+    for (const s of singles) if (s.date >= start) values.push(s.weightKg);
+    const shown = values.map((kg) => toUnit(kg, unit));
+    const lo = shown.length ? Math.min(...shown) : 0;
+    const hi = shown.length ? Math.max(...shown) : 100;
     const pad = Math.max(5, (hi - lo) * 0.08);
     return {
-      x: scaleUtc({ domain: [Math.min(...times), Math.max(...times)], range: [0, innerW] }),
+      x: scaleUtc({ domain: [toTime(start), Math.max(toTime(end), toTime(start) + DAY_MS)], range: [0, innerW] }),
       y: scaleLinear({ domain: [Math.max(0, lo - pad), hi + pad], range: [innerH, 0], nice: true }),
     };
-  }, [trend, singles, lifts, unit, innerW, innerH]);
+  }, [lifts, series, singles, unit, start, end, innerW, innerH]);
 
   const singlesByDate = useMemo(() => {
     const m = new Map<string, ChartSingle[]>();
@@ -69,29 +130,33 @@ export function LiftTrendChart({ lifts, trend, singles, unit, windowLabel }: Pro
     return m;
   }, [singles]);
 
-  if (trend.length === 0) {
+  if (stops.length === 0) {
     return <p className={styles.empty}>No competition squat, bench or deadlift sets in this range.</p>;
   }
 
-  // Direct end labels: one per lift at its last value, hidden if any two collide
+  const px = (p: { date: string }) => x(toTime(p.date));
+  const py = (kg: number) => y(toUnit(kg, unit));
+
+  // Direct end labels at each lift's last point, hidden if any two collide
   // (the legend and tooltip carry identity then; labels are never stacked).
   const ends = lifts
     .map((l) => {
-      const last = [...trend].reverse().find((p) => p.values[l.id] !== null);
-      return last ? { lift: l, y: y(toUnit(last.values[l.id]!, unit)), kg: last.values[l.id]! } : null;
+      const last = (series[l.id] ?? []).filter((p) => p.date >= start).at(-1);
+      return last ? { lift: l, y: py(last.e1rmKg), kg: last.e1rmKg } : null;
     })
     .filter((e) => e !== null);
   const sortedYs = ends.map((e) => e.y).sort((a, b) => a - b);
   const labelsFit = sortedYs.every((v, i) => i === 0 || v - sortedYs[i - 1]! >= LABEL_MIN_GAP);
 
-  const point = active !== null ? trend[active] : null;
-  const pointX = point ? x(toTime(point.date)) : 0;
+  const activeDate = active !== null ? stops[active] : undefined;
+  const activeX = activeDate ? x(toTime(activeDate)) : 0;
+  const hasBreaks = lifts.some((l) => (series[l.id] ?? []).some((p) => p.breakBefore && p.date >= start));
 
-  function nearestIndex(px: number) {
-    const t = x.invert(px).getTime();
+  function nearestIndex(mouseX: number) {
+    const t = x.invert(mouseX).getTime();
     let best = 0;
-    for (let i = 1; i < trend.length; i++) {
-      if (Math.abs(toTime(trend[i]!.date) - t) < Math.abs(toTime(trend[best]!.date) - t)) best = i;
+    for (let i = 1; i < stops.length; i++) {
+      if (Math.abs(toTime(stops[i]!) - t) < Math.abs(toTime(stops[best]!) - t)) best = i;
     }
     return best;
   }
@@ -113,6 +178,14 @@ export function LiftTrendChart({ lifts, trend, singles, unit, windowLabel }: Pro
           </svg>
           Actual single
         </li>
+        {hasBreaks && (
+          <li className={styles.legendNote}>
+            <svg width="18" height="8" aria-hidden="true">
+              <line x1="1" x2="17" y1="4" y2="4" stroke="var(--text-muted)" strokeWidth="1.5" strokeDasharray="0.1 4" strokeLinecap="round" />
+            </svg>
+            No sets for {windowLabel}+
+          </li>
+        )}
         <li className={styles.legendNote}>Lines: best e1RM over the previous {windowLabel} (estimated)</li>
       </ul>
 
@@ -123,41 +196,71 @@ export function LiftTrendChart({ lifts, trend, singles, unit, windowLabel }: Pro
           role="img"
           aria-label={`Estimated one-rep max over time for ${lifts.map((l) => l.label).join(", ")}, in ${unit}. A data table follows.`}
         >
+          <defs>
+            <clipPath id={clipId}>
+              <rect x={-6} y={-6} width={innerW + 12} height={innerH + 12} />
+            </clipPath>
+          </defs>
           <Group left={MARGIN.left} top={MARGIN.top}>
             {y.ticks(5).map((t) => (
               <line key={t} x1={0} x2={innerW} y1={y(t)} y2={y(t)} stroke="var(--chart-grid)" strokeWidth={1} shapeRendering="crispEdges" />
             ))}
 
-            {lifts.map((l) => (
-              <LinePath
-                key={l.id}
-                data={trend as ChartPoint[]}
-                x={(p) => x(toTime(p.date))}
-                y={(p) => y(toUnit(p.values[l.id] ?? 0, unit))}
-                defined={(p) => p.values[l.id] !== null}
-                curve={curveStepAfter}
-                stroke={l.color}
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            ))}
+            <g clipPath={`url(#${clipId})`}>
+              {lifts.map((l) => {
+                const pts = series[l.id] ?? [];
+                return (
+                  <g key={l.id}>
+                    {/* Breaks: a faint dotted bridge, so the line is continuous but the gap isn't hidden. */}
+                    {pts.map((p, i) =>
+                      p.breakBefore && i > 0 ? (
+                        <line
+                          key={`gap-${p.date}`}
+                          x1={px(pts[i - 1]!)}
+                          y1={py(pts[i - 1]!.e1rmKg)}
+                          x2={px(p)}
+                          y2={py(p.e1rmKg)}
+                          stroke={l.color}
+                          strokeOpacity={0.55}
+                          strokeWidth={1.5}
+                          strokeDasharray="0.1 5"
+                          strokeLinecap="round"
+                        />
+                      ) : null,
+                    )}
+                    {runs(pts).map((run) => (
+                      <LinePath
+                        key={run[0]!.date}
+                        data={run}
+                        x={px}
+                        y={(p) => py(p.e1rmKg)}
+                        curve={curveStepAfter}
+                        stroke={l.color}
+                        strokeWidth={2}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+                    ))}
+                  </g>
+                );
+              })}
 
-            {singles.map((s) => {
-              const lift = lifts.find((l) => l.id === s.lift);
-              if (!lift) return null;
-              return (
-                <circle
-                  key={`${s.date}${s.lift}`}
-                  cx={x(toTime(s.date))}
-                  cy={y(toUnit(s.weightKg, unit))}
-                  r={4.5}
-                  fill={lift.color}
-                  stroke="var(--surface)"
-                  strokeWidth={2}
-                />
-              );
-            })}
+              {singles.map((s) => {
+                const lift = lifts.find((l) => l.id === s.lift);
+                if (!lift || s.date < start) return null;
+                return (
+                  <circle
+                    key={`${s.date}${s.lift}`}
+                    cx={px(s)}
+                    cy={py(s.weightKg)}
+                    r={4.5}
+                    fill={lift.color}
+                    stroke="var(--surface)"
+                    strokeWidth={2}
+                  />
+                );
+              })}
+            </g>
 
             {labelsFit &&
               ends.map((e) => (
@@ -166,8 +269,8 @@ export function LiftTrendChart({ lifts, trend, singles, unit, windowLabel }: Pro
                 </text>
               ))}
 
-            {point && (
-              <line x1={pointX} x2={pointX} y1={0} y2={innerH} stroke="var(--chart-axis)" strokeWidth={1} shapeRendering="crispEdges" />
+            {activeDate && (
+              <line x1={activeX} x2={activeX} y1={0} y2={innerH} stroke="var(--chart-axis)" strokeWidth={1} shapeRendering="crispEdges" />
             )}
 
             <AxisLeft
@@ -194,18 +297,18 @@ export function LiftTrendChart({ lifts, trend, singles, unit, windowLabel }: Pro
               height={innerH}
               fill="transparent"
               tabIndex={0}
-              aria-label="Chart: use left and right arrow keys to move between dates"
+              aria-label="Chart: use left and right arrow keys to move between training days"
               className={styles.hit}
               onPointerMove={(e) => {
                 const p = localPoint(e);
                 if (p) setActive(nearestIndex(p.x - MARGIN.left));
               }}
               onPointerLeave={() => setActive(null)}
-              onFocus={() => setActive((a) => a ?? trend.length - 1)}
+              onFocus={() => setActive((a) => a ?? stops.length - 1)}
               onBlur={() => setActive(null)}
               onKeyDown={(e) => {
-                if (e.key === "ArrowLeft") setActive((a) => Math.max(0, (a ?? trend.length) - 1));
-                else if (e.key === "ArrowRight") setActive((a) => Math.min(trend.length - 1, (a ?? -1) + 1));
+                if (e.key === "ArrowLeft") setActive((a) => Math.max(0, (a ?? stops.length) - 1));
+                else if (e.key === "ArrowRight") setActive((a) => Math.min(stops.length - 1, (a ?? -1) + 1));
                 else return;
                 e.preventDefault();
               }}
@@ -213,29 +316,44 @@ export function LiftTrendChart({ lifts, trend, singles, unit, windowLabel }: Pro
           </Group>
         </svg>
 
-        {point && (
+        {activeDate && (
           <div
             className={styles.tooltip}
             role="status"
-            style={{
-              left: Math.min(MARGIN.left + pointX + 12, width - 200),
-              top: MARGIN.top,
-            }}
+            style={{ left: Math.min(MARGIN.left + activeX + 12, width - 230), top: MARGIN.top }}
           >
-            <div className={styles.tooltipDate}>{formatDate(point.date)}</div>
+            <div className={styles.tooltipDate}>
+              {formatDate(activeDate)}
+              {lifts.some((l) => (series[l.id] ?? []).some((p) => p.isAsOf && p.date === activeDate)) && " · today"}
+            </div>
             {lifts.map((l) => {
-              const v = point.values[l.id];
-              const single = singlesByDate.get(point.date)?.find((s) => s.lift === l.id);
+              const st = statusAt(series[l.id] ?? [], activeDate, windowDays);
+              const single = singlesByDate.get(activeDate)?.find((s) => s.lift === l.id);
               return (
                 <div key={l.id} className={styles.tooltipRow}>
                   <svg width="12" height="8" aria-hidden="true">
                     <line x1="0" x2="12" y1="4" y2="4" stroke={l.color} strokeWidth="2" strokeLinecap="round" />
                   </svg>
-                  <strong>{v === null ? "—" : formatWeight(v, unit)}</strong>
-                  <span className={styles.tooltipName}>
-                    {l.label}
-                    {single && ` · single ${formatWeight(single.weightKg, unit)}${single.rpe !== null ? ` @${single.rpe}` : ""}`}
-                  </span>
+                  {st.kind === "none" ? (
+                    <>
+                      <strong>—</strong>
+                      <span className={styles.tooltipName}>{l.label}</span>
+                    </>
+                  ) : st.kind === "stale" ? (
+                    <span className={styles.tooltipName}>
+                      {l.label}: no sets for {st.weeks} weeks (last {formatWeight(st.kg, unit)}, {formatDate(st.since)})
+                    </span>
+                  ) : (
+                    <>
+                      <strong>{formatWeight(st.kg, unit)}</strong>
+                      <span className={styles.tooltipName}>
+                        {l.label}
+                        {st.kind === "carried" && ` · as of ${formatDate(st.since)}`}
+                        {st.kind === "today" && " · current max"}
+                        {single && ` · single ${formatWeight(single.weightKg, unit)}${single.rpe !== null ? ` @${single.rpe}` : ""}`}
+                      </span>
+                    </>
+                  )}
                 </div>
               );
             })}
@@ -248,7 +366,8 @@ export function LiftTrendChart({ lifts, trend, singles, unit, windowLabel }: Pro
         <div className={styles.tableScroll}>
           <table>
             <caption>
-              Best estimated 1RM over the previous {windowLabel}, per training day ({unit}). Actual singles in brackets.
+              Best estimated 1RM over the previous {windowLabel}, on each day the lift was trained ({unit}). Actual
+              singles in brackets.
             </caption>
             <thead>
               <tr>
@@ -259,15 +378,18 @@ export function LiftTrendChart({ lifts, trend, singles, unit, windowLabel }: Pro
               </tr>
             </thead>
             <tbody>
-              {[...trend].reverse().map((p) => (
-                <tr key={p.date}>
-                  <th scope="row">{formatDate(p.date)}</th>
+              {[...stops]
+                .filter((date) => singlesByDate.has(date) || lifts.some((l) => (series[l.id] ?? []).some((p) => p.date === date && !p.isAsOf)))
+                .reverse()
+                .map((date) => (
+                <tr key={date}>
+                  <th scope="row">{formatDate(date)}</th>
                   {lifts.map((l) => {
-                    const v = p.values[l.id];
-                    const single = singlesByDate.get(p.date)?.find((s) => s.lift === l.id);
+                    const p = (series[l.id] ?? []).find((q) => q.date === date && !q.isAsOf);
+                    const single = singlesByDate.get(date)?.find((s) => s.lift === l.id);
                     return (
                       <td key={l.id}>
-                        {v === null ? "—" : formatWeight(v, unit, { suffix: false })}
+                        {p ? formatWeight(p.e1rmKg, unit, { suffix: false }) : ""}
                         {single && ` (${formatWeight(single.weightKg, unit, { suffix: false })})`}
                       </td>
                     );

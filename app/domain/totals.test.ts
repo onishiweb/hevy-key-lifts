@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DailyBest } from "./history";
-import { currentBests, nearestBodyweight, totalOf, trendSeries } from "./totals";
+import { currentBests, liftSeries, nearestBodyweight, totalOf } from "./totals";
 
 type L = "squat" | "bench" | "deadlift";
 const LIFTS = ["squat", "bench", "deadlift"] as const;
@@ -59,23 +59,58 @@ describe("nearestBodyweight", () => {
   });
 });
 
-describe("trendSeries", () => {
-  it("gives each lift's rolling best on every training day", () => {
-    const series = trendSeries(
-      [
-        row("2026-01-01", "squat", 100),
-        row("2026-01-10", "bench", 70),
-        row("2026-01-20", "squat", 95),
-        row("2026-01-20", "squat", 200, "variation"),
-        row("2026-04-01", "bench", 72), // squat has dropped out of the window by now
-      ],
-      LIFTS,
-    );
-    expect(series).toEqual([
-      { date: "2026-01-01", values: { squat: 100, bench: null, deadlift: null } },
-      { date: "2026-01-10", values: { squat: 100, bench: 70, deadlift: null } },
-      { date: "2026-01-20", values: { squat: 100, bench: 70, deadlift: null } },
-      { date: "2026-04-01", values: { squat: null, bench: 72, deadlift: null } },
+describe("liftSeries", () => {
+  const rows = [
+    row("2026-08-26", "bench", 76),
+    row("2026-10-20", "squat", 113.3),
+    row("2026-10-25", "squat", 107.9),
+    row("2026-10-26", "bench", 77.1), // 61 days after the last bench: a break
+    row("2026-12-16", "bench", 90),
+    row("2026-12-16", "squat", 999, "variation"), // never in the competition series
+    row("2026-12-18", "squat", 120),
+  ];
+  const series = liftSeries(rows, LIFTS);
+
+  it("samples each lift only on its own sessions (no dip on other lifts' days)", () => {
+    expect(series.squat.map((p) => [p.date, p.e1rmKg])).toEqual([
+      ["2026-10-20", 113.3],
+      ["2026-10-25", 113.3], // rolling best still includes 20 Oct
+      ["2026-12-18", 120],
     ]);
+    expect(series.squat[1]!.sessionE1rmKg).toBe(107.9);
+  });
+
+  it("marks breaks longer than the window, and drops expired sets", () => {
+    expect(series.bench.map((p) => [p.date, p.e1rmKg, p.breakBefore, p.daysSincePrevious])).toEqual([
+      ["2026-08-26", 76, false, null],
+      ["2026-10-26", 77.1, true, 61],
+      ["2026-12-16", 90, false, 51],
+    ]);
+    // 18 Dec squat: 20 Oct and 25 Oct are both > 8 weeks back, so only 120 counts
+    expect(series.squat[2]).toMatchObject({ e1rmKg: 120, breakBefore: false, daysSincePrevious: 54 });
+  });
+
+  it("extends each line to asOf with the current max, matching the totals", () => {
+    const withToday = liftSeries(
+      [row("2026-10-20", "deadlift", 136.2), row("2026-12-14", "deadlift", 130), row("2026-08-01", "bench", 80)],
+      LIFTS,
+      56,
+      "2026-12-20",
+    );
+    // 20 Oct has aged out by 20 Dec, so the line ends at 130, like the tile.
+    expect(withToday.deadlift.map((p) => [p.date, p.e1rmKg, p.isAsOf])).toEqual([
+      ["2026-10-20", 136.2, false],
+      ["2026-12-14", 136.2, false],
+      ["2026-12-20", 130, true],
+    ]);
+    expect(withToday.deadlift.at(-1)).toMatchObject({ sessionE1rmKg: null, daysSincePrevious: 6 });
+    // Nothing in the window any more: the line just ends at the last session.
+    expect(withToday.bench.map((p) => p.date)).toEqual(["2026-08-01"]);
+    // asOf on the last session day adds nothing.
+    expect(liftSeries([row("2026-12-20", "squat", 1)], LIFTS, 56, "2026-12-20").squat).toHaveLength(1);
+  });
+
+  it("returns empty series for untrained lifts", () => {
+    expect(series.deadlift).toEqual([]);
   });
 });

@@ -7,7 +7,7 @@ import { bodyweights, exerciseMapping, sets, syncState, users } from "~/db/schem
 import { ipfGlPoints, LIFTS, powerlifting, type Lift } from "~/disciplines/powerlifting";
 import type { MappingOverride } from "~/domain/classifier";
 import { dailyBests, dailySingles, prEvents, type BestSingle } from "~/domain/history";
-import { currentBests, DEFAULT_WINDOW_DAYS, nearestBodyweight, totalOf, trendSeries } from "~/domain/totals";
+import { currentBests, DEFAULT_WINDOW_DAYS, liftSeries, nearestBodyweight, totalOf } from "~/domain/totals";
 import { formatDate, formatDelta, formatPoints, formatSet, formatWeight } from "~/lib/format";
 import { requireUserId } from "~/lib/session.server";
 import type { Route } from "./+types/dashboard";
@@ -91,7 +91,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     },
     bodyweight,
     glBlockedBy,
-    trend: trendSeries(daily, LIFTS),
+    series: liftSeries(daily, LIFTS, DEFAULT_WINDOW_DAYS, today),
     singles: singles.map((s) => ({ date: s.date, lift: s.lift, weightKg: s.weightKg, rpe: s.rpe })),
     prs: prEvents(daily, singles).slice(-8).reverse(),
   };
@@ -108,12 +108,10 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
   const [range, setRange] = useState<(typeof RANGES)[number]["id"]>("1y");
   const windowLabel = `${d.windowDays / 7} weeks`;
 
-  const { trend, singles } = useMemo(() => {
+  const from = useMemo(() => {
     const days = RANGES.find((r) => r.id === range)?.days ?? null;
-    if (days === null) return { trend: d.trend, singles: d.singles };
-    const from = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-    return { trend: d.trend.filter((p) => p.date >= from), singles: d.singles.filter((s) => s.date >= from) };
-  }, [range, d.trend, d.singles]);
+    return days === null ? null : new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  }, [range]);
 
   return (
     <main className={styles.main}>
@@ -206,10 +204,11 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
         </div>
         <LiftTrendChart
           lifts={LIFTS.map((l) => ({ id: l, ...LIFT_META[l] }))}
-          trend={trend}
-          singles={singles}
+          series={d.series}
+          singles={d.singles}
           unit={d.unit}
-          windowLabel={windowLabel}
+          windowDays={d.windowDays}
+          from={from}
         />
       </section>
 

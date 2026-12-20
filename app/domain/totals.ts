@@ -65,40 +65,79 @@ export function nearestBodyweight(
   return best;
 }
 
-export type TrendPoint<L extends string> = {
+export type LiftSeriesPoint = {
+  /** A day this lift was trained (competition sets). */
   date: string;
-  /** Rolling-window best e1RM per lift as of this date; null when the lift has no data in the window. */
-  values: Record<L, number | null>;
+  /** Best competition e1RM in the trailing window as of this session. */
+  e1rmKg: number;
+  /** This session's own best e1RM (may be below the rolling best); null on the "today" point. */
+  sessionE1rmKg: number | null;
+  /** The extra point that carries the line to `asOf`, so its end matches the current max. */
+  isAsOf: boolean;
+  /**
+   * More than one window has passed since the previous session of this lift,
+   * so the line can't honestly continue: the chart bridges it as a break.
+   */
+  breakBefore: boolean;
+  /** Days since the previous session of this lift (null for the first). */
+  daysSincePrevious: number | null;
 };
 
 /**
- * "Current e1RM" over time: for every training day (any lift), each lift's
- * best competition e1RM in the trailing window. This is the same definition
- * the total uses, so the chart and the headline numbers always agree.
+ * Chart series per lift, sampled only on days that lift was trained: the line
+ * changes when you do the lift, never because another lift's session moved an
+ * old set out of the window. Each value uses the same rule as the total (best
+ * e1RM in the trailing window), so the chart and headline numbers agree on
+ * every session day.
  */
-export function trendSeries<L extends string>(
+export function liftSeries<L extends string>(
   rows: readonly DailyBest<L>[],
   lifts: readonly L[],
   windowDays = DEFAULT_WINDOW_DAYS,
-): TrendPoint<L>[] {
-  const competition = rows.filter((r) => r.kind === "competition");
-  const dates = [...new Set(competition.map((r) => r.date))].sort();
-  const byLift = new Map<L, { day: number; e1rm: number }[]>(lifts.map((l) => [l, []]));
-  for (const r of competition) byLift.get(r.lift)?.push({ day: dayNumber(r.date), e1rm: r.e1rmKg });
-  for (const list of byLift.values()) list.sort((a, b) => a.day - b.day);
-
-  return dates.map((date) => {
-    const end = dayNumber(date);
-    const start = end - windowDays;
-    const values = {} as Record<L, number | null>;
-    for (const lift of lifts) {
-      let max: number | null = null;
-      for (const p of byLift.get(lift) ?? []) {
-        if (p.day > end) break;
-        if (p.day > start && (max === null || p.e1rm > max)) max = p.e1rm;
+  /** If given (ISO date after the last session), extend each line to it with that day's current max. */
+  asOf?: string,
+): Record<L, LiftSeriesPoint[]> {
+  const out = {} as Record<L, LiftSeriesPoint[]>;
+  for (const lift of lifts) {
+    const sessions = rows
+      .filter((r) => r.kind === "competition" && r.lift === lift)
+      .map((r) => ({ date: r.date, day: dayNumber(r.date), e1rm: r.e1rmKg }))
+      .sort((a, b) => a.day - b.day);
+    const points: LiftSeriesPoint[] = sessions.map((s, i) => {
+      let best = s.e1rm;
+      for (let j = i - 1; j >= 0 && sessions[j]!.day > s.day - windowDays; j--) {
+        best = Math.max(best, sessions[j]!.e1rm);
       }
-      values[lift] = max;
+      const prev = i > 0 ? sessions[i - 1]! : null;
+      const gap = prev ? s.day - prev.day : null;
+      return {
+        date: s.date,
+        e1rmKg: best,
+        sessionE1rmKg: s.e1rm,
+        breakBefore: gap !== null && gap > windowDays,
+        daysSincePrevious: gap,
+        isAsOf: false,
+      };
+    });
+
+    // Carry the line to `asOf` with the same rule the totals use. If every set
+    // has aged out of the window by then, the line just ends at the last session.
+    const last = sessions.at(-1);
+    if (asOf && last && dayNumber(asOf) > last.day) {
+      const end = dayNumber(asOf);
+      const inWindow = sessions.filter((s) => s.day > end - windowDays);
+      if (inWindow.length > 0) {
+        points.push({
+          date: asOf,
+          e1rmKg: Math.max(...inWindow.map((s) => s.e1rm)),
+          sessionE1rmKg: null,
+          breakBefore: false,
+          daysSincePrevious: end - last.day,
+          isAsOf: true,
+        });
+      }
     }
-    return { date, values };
-  });
+    out[lift] = points;
+  }
+  return out;
 }
