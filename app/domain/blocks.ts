@@ -127,8 +127,12 @@ export type BlockLiftStats = {
   startKg: number | null;
   /** Where startKg came from: the window before the block, or (if none) the block's first session. */
   startBasis: "before" | "first-session" | null;
-  /** Current max coming out: best e1RM in the window ending on the block's last day. */
-  endKg: number | null;
+  /**
+   * Best e1RM within the block. Not the max on the last day: blocks often end
+   * with a deload, so the last session understates what the block produced.
+   */
+  bestKg: number | null;
+  /** bestKg − startKg: what the block added over the max going in. */
   changeKg: number | null;
   /** Mean of weight ÷ startKg over working sets (0–1+). */
   avgIntensity: number | null;
@@ -192,12 +196,12 @@ export function blockStats<L extends string>(
       top: inBlock.reduce<DailyBest<L> | null>((a, r) => (!a || r.e1rmKg > a.e1rmKg ? r : a), null),
       startKg,
       startBasis: before !== null ? "before" : firstInBlock ? "first-session" : null,
-      endKg: inBlock.length ? rollingBestAsOf(liftRows, end, windowDays) : null,
+      bestKg: inBlock.length ? Math.max(...inBlock.map((r) => r.e1rmKg)) : null,
       changeKg: null,
       avgIntensity: null,
     };
     const s = out[lift];
-    if (s.startKg !== null && s.endKg !== null) s.changeKg = s.endKg - s.startKg;
+    if (s.startKg !== null && s.bestKg !== null) s.changeKg = s.bestKg - s.startKg;
   }
 
   const intensitySum = {} as Record<L, number>;

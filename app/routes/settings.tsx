@@ -62,7 +62,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     .sort((a, b) => b.sets - a.sets || a.title.localeCompare(b.title));
 
   return {
-    profile: { unit: user.unitPref, sex: user.sex, equipment: user.equipment },
+    profile: { unit: user.unitPref, sex: user.sex, equipment: user.equipment, score: user.scorePref },
     bodyweight: latestBw ?? null,
     exercises,
   };
@@ -98,12 +98,18 @@ export async function action({ request }: Route.ActionArgs) {
     const unit = form.get("unit");
     const sex = form.get("sex");
     const equipment = form.get("equipment");
-    if ((unit !== "kg" && unit !== "lb") || (sex !== "m" && sex !== "f" && sex !== "unspecified") || (equipment !== "raw" && equipment !== "equipped")) {
+    const score = form.get("score");
+    if (
+      (unit !== "kg" && unit !== "lb") ||
+      (sex !== "m" && sex !== "f" && sex !== "unspecified") ||
+      (equipment !== "raw" && equipment !== "equipped") ||
+      (score !== "gl" && score !== "dots")
+    ) {
       return data({ ok: false, section: "profile", error: "Choose an option for each setting." }, { status: 400 });
     }
     await db
       .update(users)
-      .set({ unitPref: unit, sex: sex === "unspecified" ? null : sex, equipment })
+      .set({ unitPref: unit, sex: sex === "unspecified" ? null : sex, equipment, scorePref: score })
       .where(eq(users.id, userId));
     return { ok: true, section: "profile", saved: "Saved." };
   }
@@ -213,7 +219,7 @@ export default function Settings({ loaderData: d, actionData }: Route.ComponentP
             legend="Category"
             value={d.profile.sex ?? "unspecified"}
             options={[["m", "Men's"], ["f", "Women's"], ["unspecified", "Prefer not to say"]]}
-            help="Selects the IPF GL formula. “Prefer not to say” hides GL points."
+            help="Selects the men's or women's scoring formula. “Prefer not to say” hides points."
           />
           <Radios
             name="equipment"
@@ -221,6 +227,13 @@ export default function Settings({ loaderData: d, actionData }: Route.ComponentP
             value={d.profile.equipment}
             options={[["raw", "Raw / classic"], ["equipped", "Equipped"]]}
             help="Selects classic or equipped GL coefficients."
+          />
+          <Radios
+            name="score"
+            legend="Score"
+            value={d.profile.score}
+            options={[["gl", "IPF GL points"], ["dots", "DOTS"]]}
+            help="GL is the IPF's official score (it differs for raw and equipped). DOTS is common in other federations."
           />
           <div className={styles.actions}>
             <button type="submit" className={styles.button} disabled={navigation.state !== "idle"}>

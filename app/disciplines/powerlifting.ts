@@ -169,3 +169,35 @@ export function ipfGlPoints(
   const coefficient = ipfGlCoefficient(bodyweightKg, sex, equipment, event);
   return coefficient === null ? null : round6(coefficient * resultKg);
 }
+
+// ── DOTS ────────────────────────────────────────────────────────────────────
+// Source: OpenPowerlifting, crates/coefficients/src/dots.rs
+// https://gitlab.com/openpowerlifting/opl-data/-/raw/main/crates/coefficients/src/dots.rs
+//   points = total × 500 / (A·bw⁴ + B·bw³ + C·bw² + D·bw + E)
+// Bodyweight is clamped (men 40–210 kg, women 40–150 kg). Same for raw and equipped.
+
+const DOTS: Record<Sex, { coeffs: readonly [number, number, number, number, number]; min: number; max: number }> = {
+  m: { coeffs: [-0.000001093, 0.0007391293, -0.1918759221, 24.0900756, -307.75076], min: 40, max: 210 },
+  f: { coeffs: [-0.0000010706, 0.0005158568, -0.1126655495, 13.6175032, -57.96288], min: 40, max: 150 },
+};
+
+export function dotsPoints(totalKg: number, bodyweightKg: number, sex: Sex): number | null {
+  if (!(totalKg > 0) || !(bodyweightKg > 0)) return null;
+  const { coeffs: [a, b, c, d, e], min, max } = DOTS[sex];
+  const x = Math.min(Math.max(bodyweightKg, min), max);
+  return (totalKg * 500) / (a * x ** 4 + b * x ** 3 + c * x ** 2 + d * x + e);
+}
+
+export type ScoreKind = "gl" | "dots";
+export const SCORE_LABEL: Record<ScoreKind, string> = { gl: "GL", dots: "DOTS" };
+
+/** The user's chosen score for a total. Null when it would mislead (no total / bodyweight out of range). */
+export function scoreTotal(
+  kind: ScoreKind,
+  totalKg: number,
+  bodyweightKg: number,
+  sex: Sex,
+  equipment: Equipment,
+): number | null {
+  return kind === "dots" ? dotsPoints(totalKg, bodyweightKg, sex) : ipfGlPoints(totalKg, bodyweightKg, sex, equipment);
+}

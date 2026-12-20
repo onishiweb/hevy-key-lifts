@@ -139,17 +139,29 @@ describe("blockStats", () => {
     expect(s.top).toMatchObject({ date: "2026-02-02", weightKg: 105, reps: 5 });
     expect(s.startKg).toBeCloseTo(100 * (1 + 5 / 30), 6);
     expect(s.startBasis).toBe("before");
-    expect(s.endKg).toBeCloseTo(105 * (1 + 5 / 30), 6);
+    expect(s.bestKg).toBeCloseTo(105 * (1 + 5 / 30), 6);
     expect(s.changeKg).toBeCloseTo(5 * (1 + 5 / 30), 6);
     expect(s.avgIntensity).toBeCloseTo((100 + 105 + 110 + 80) / 4 / s.startKg!, 6);
     // 100×5 vs max 116.7 → RIR 0 hard; 105×5 hard; 110×3 vs 122.5 → RIR 0.4 hard; 80×12 not judged
     expect(s.hardSets).toBe(3);
   });
 
+  it("uses the best within the block, not the deload at the end or older sets", () => {
+    const deload = [
+      set("2026-01-20", 130, 1), // before: max going in 130
+      set("2026-02-03", 125, 1), // block peak
+      set("2026-02-24", 90, 3), // deload week at the end
+    ];
+    const s = blockStats({ startDate: "2026-02-01", endDate: "2026-02-28" }, deload, dailyBests(deload, powerlifting), powerlifting, "2026-03-10").squat;
+    expect(s.startKg).toBe(130);
+    expect(s.bestKg).toBe(125); // not 130 (an older set still in the window) and not the deload
+    expect(s.changeKg).toBe(-5);
+  });
+
   it("falls back to the block's first session when nothing came before, and handles untrained lifts", () => {
     const fresh = blockStats({ startDate: "2026-02-01", endDate: null }, sets.slice(1, 4), dailyBests(sets.slice(1, 4), powerlifting), powerlifting, "2026-02-20");
     expect(fresh.squat.startBasis).toBe("first-session");
     expect(fresh.squat.changeKg).toBeCloseTo(0, 6);
-    expect(fresh.bench).toMatchObject({ sessions: 0, workingSets: 0, top: null, startKg: null, startBasis: null, endKg: null, changeKg: null, avgIntensity: null });
+    expect(fresh.bench).toMatchObject({ sessions: 0, workingSets: 0, top: null, startKg: null, startBasis: null, bestKg: null, changeKg: null, avgIntensity: null });
   });
 });

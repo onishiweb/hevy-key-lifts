@@ -110,6 +110,7 @@ Keep `raw` jsonb on workouts so the data can be reprocessed without a resync. In
   - *Implemented as (2026-12-20, tuned on real data):* 7+ rest days (8+ days between sessions); program switch = a routine unseen in the previous 21 days where ≤ 20% of the next 21 days' workouts still use earlier routines (strays don't split); no routine split within 14 days of a block start; blocks with < 4 sessions merge into the next (comeback fragments). Re-suggesting only replaces untouched blocks after the last edited one.
 - Users can create, rename, merge and split blocks. The stored user blocks are the source of truth.
 - Per-block stats for each lift: top e1RM, average intensity (% of block-start e1RM), hard sets (RPE ≥ 7 or within ~4 reps of the estimated max), tonnage.
+  - *Decided 2026-12-20:* the block's "change" is best e1RM **within the block** minus the max going in, not the max at the block's end (blocks often end with a deload).
 
 ### Meet projection
 - Inputs: meet date and current e1RM trend (linear fit over the last 6–8 weeks, capped at +2.5%/month).

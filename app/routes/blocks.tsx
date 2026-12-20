@@ -183,9 +183,8 @@ function CompareTable({ a, b, unit }: { a: BlockView; b: BlockView; unit: Unit }
   const w = (v: number) => formatWeight(v, unit);
   const rows: Row[] = [
     { label: "Max going in", get: (s) => s.startKg, fmt: w, delta: (x) => formatDelta(x, unit) },
-    { label: "Max coming out", get: (s) => s.endKg, fmt: w, delta: (x) => formatDelta(x, unit) },
+    { label: "Best in block", get: (s) => s.bestKg, fmt: w, delta: (x) => formatDelta(x, unit) },
     { label: "Change in block", get: (s) => s.changeKg, fmt: (v) => formatDelta(v, unit) },
-    { label: "Top e1RM", get: (s) => s.top?.e1rmKg ?? null, fmt: w, delta: (x) => formatDelta(x, unit) },
     { label: "Avg intensity", get: (s) => s.avgIntensity, fmt: (v) => pct(v), delta: (x) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 100))} pts` },
     { label: "Hard sets", get: (s) => s.hardSets, fmt: (v) => String(v), delta: (x) => `${x >= 0 ? "+" : "−"}${Math.abs(x)}` },
     { label: "Working sets", get: (s) => s.workingSets, fmt: (v) => String(v), delta: (x) => `${x >= 0 ? "+" : "−"}${Math.abs(x)}` },
@@ -236,8 +235,8 @@ function CompareTable({ a, b, unit }: { a: BlockView; b: BlockView; unit: Unit }
         ))}
       </table>
       <p className={styles.footnote}>
-        Max going in / coming out: best e1RM in the 8 weeks before the block starts and before it ends. Intensity: working
-        sets as a % of the max going in. Hard sets: RPE 7+ or, without RPE, estimated within 4 reps of failure.
+        Max going in: best e1RM in the 8 weeks before the block. Best in block: the highest e1RM during the block (so a
+        deload at the end doesn't hide it). Intensity: working sets as a % of the max going in. Hard sets: RPE 7+ or, without RPE, estimated within 4 reps of failure.
         Competition lifts only.
       </p>
     </div>
@@ -271,12 +270,12 @@ function BlockRow({ block, unit, isFirst }: { block: BlockView; unit: Unit; isFi
                 <>
                   <span>
                     {s.startKg !== null ? formatWeight(s.startKg, unit, { suffix: false }) : "—"} →{" "}
-                    <strong>{s.endKg !== null ? formatWeight(s.endKg, unit) : "—"}</strong>
+                    <strong>{s.bestKg !== null ? formatWeight(s.bestKg, unit) : "—"}</strong>
                   </span>
                   {s.changeKg !== null && <span className={styles.muted}>{formatDelta(s.changeKg, unit)}</span>}
                   {s.top && (
                     <span className={styles.muted}>
-                      top {formatSet(s.top, unit)} · {s.hardSets} hard sets
+                      best {formatSet(s.top, unit)} · {s.hardSets} hard sets
                     </span>
                   )}
                 </>

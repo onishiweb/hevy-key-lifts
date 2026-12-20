@@ -21,6 +21,7 @@ const pgTable = snakeCase.table;
 export const unitPref = pgEnum("unit_pref", ["kg", "lb"]);
 export const sex = pgEnum("sex", ["m", "f"]);
 export const equipment = pgEnum("equipment", ["raw", "equipped"]);
+export const scoreKind = pgEnum("score_kind", ["gl", "dots"]);
 export const syncStatus = pgEnum("sync_status", [
   "idle",
   "queued",
@@ -43,6 +44,8 @@ export const users = pgTable("users", {
   unitPref: unitPref().notNull().default("kg"),
   sex: sex(),
   equipment: equipment().notNull().default("raw"),
+  /** Relative score shown with totals. PLAN: GL default, DOTS a toggle. */
+  scorePref: scoreKind().notNull().default("gl"),
   /** Set when the user finishes (or skips through) onboarding. */
   onboardedAt: timestamp({ withTimezone: true }),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

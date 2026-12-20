@@ -1,0 +1,77 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "86d3ce38-737c-4015-ae64-bd05dc421a32",
+  "prevIds": [
+    "620cf0eb-64b1-476d-92d5-8d31f47716cf"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "score_kind"
+      ],
+      "writes": [
+        "s|enum|public.score_kind",
+        "n|enum|public.score_kind",
+        "e|enum|public.score_kind",
+        "n|type|public.score_kind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "score_pref"
+      ],
+      "writes": [
+        "s|col|public.users.score_pref",
+        "n|col|public.users.score_pref",
+        "e|col|public.users.score_pref"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|enum|public.score_kind"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "score_kind",
+        "values": [
+          "gl",
+          "dots"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "score_pref",
+        "type": "score_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'gl'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

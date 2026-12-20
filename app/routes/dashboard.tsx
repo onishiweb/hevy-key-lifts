@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
 import { Logo } from "~/components/Logo";
-import { ipfGlPoints, LIFTS, type Lift } from "~/disciplines/powerlifting";
+import { LIFTS, SCORE_LABEL, scoreTotal, type Lift } from "~/disciplines/powerlifting";
 import { prEvents, type BestSingle } from "~/domain/history";
 import { currentBests, DEFAULT_WINDOW_DAYS, liftSeries, nearestBodyweight, totalOf } from "~/domain/totals";
 import { formatDate, formatDelta, formatPoints, formatSet, formatWeight } from "~/lib/format";
@@ -37,7 +37,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   const bodyweight = nearestBodyweight(bws, today);
   const glBlockedBy = !user.sex ? ("category" as const) : !bodyweight ? ("bodyweight" as const) : null;
   const gl = (totalKg: number | null) =>
-    totalKg !== null && user.sex && bodyweight ? ipfGlPoints(totalKg, bodyweight.kg, user.sex, user.equipment) : null;
+    totalKg !== null && user.sex && bodyweight
+      ? scoreTotal(user.scorePref, totalKg, bodyweight.kg, user.sex, user.equipment)
+      : null;
 
   const e1rmTotal = totalOf(LIFTS, Object.fromEntries(LIFTS.flatMap((l) => (current[l] ? [[l, current[l]!.e1rmKg]] : []))));
   const singlesTotal = totalOf(LIFTS, Object.fromEntries(LIFTS.flatMap((l) => (bestSingle[l] ? [[l, bestSingle[l]!.weightKg]] : []))));
@@ -61,6 +63,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     },
     bodyweight,
     glBlockedBy,
+    scoreLabel: SCORE_LABEL[user.scorePref],
+    scoreKind: user.scorePref,
     series: liftSeries(daily, LIFTS, DEFAULT_WINDOW_DAYS, today),
     singles: singles.map((s) => ({ date: s.date, lift: s.lift, weightKg: s.weightKg, rpe: s.rpe })),
     prs: prEvents(daily, singles).slice(-8).reverse(),
@@ -107,13 +111,13 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
           ) : (
             <p className={styles.heroEmpty}>Train all three lifts within {windowLabel} to see a total.</p>
           )}
-          <GlLine gl={d.total.gl} blockedBy={d.total.kg !== null ? d.glBlockedBy : null} bodyweight={d.bodyweight} unit={d.unit} />
+          <GlLine gl={d.total.gl} label={d.scoreLabel} blockedBy={d.total.kg !== null ? d.glBlockedBy : null} bodyweight={d.bodyweight} unit={d.unit} />
         </div>
         {d.singlesTotal.kg !== null && (
           <div className={styles.secondaryTotal}>
             <h2 className={styles.label}>Best singles total <span className={styles.muted}>· actual lifts, all time</span></h2>
             <p className={styles.figure}>{formatWeight(d.singlesTotal.kg, d.unit)}</p>
-            {d.singlesTotal.gl !== null && <p className={styles.muted}>{formatPoints(d.singlesTotal.gl)} GL</p>}
+            {d.singlesTotal.gl !== null && <p className={styles.muted}>{formatPoints(d.singlesTotal.gl)} {d.scoreLabel}</p>}
           </div>
         )}
       </section>
@@ -207,8 +211,12 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
 
       <p className={styles.footnote}>
         e1RM is estimated from your heaviest sets: RPE chart when RPE is logged, otherwise Epley. Warmups, dropsets and
-        sets over 10 reps are ignored. GL uses IPF {d.equipment === "raw" ? "classic" : "equipped"} coefficients
-        {d.bodyweight ? ` and your bodyweight from ${formatDate(d.bodyweight.date)}` : ""}.
+        sets over 10 reps are ignored.{" "}
+        {d.scoreKind === "gl"
+          ? `GL uses IPF ${d.equipment === "raw" ? "classic" : "equipped"} coefficients`
+          : "DOTS uses the standard men's/women's formula (no equipment adjustment)"}
+        {d.bodyweight ? ` and your bodyweight from ${formatDate(d.bodyweight.date)}` : ""}. Change the score in{" "}
+        <Link to="/settings#profile">Settings</Link>.
       </p>
     </main>
   );
@@ -216,11 +224,13 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
 
 function GlLine({
   gl,
+  label,
   blockedBy,
   bodyweight,
   unit,
 }: {
   gl: number | null;
+  label: string;
   blockedBy: "category" | "bodyweight" | null;
   bodyweight: { kg: number; date: string } | null;
   unit: "kg" | "lb";
@@ -228,7 +238,7 @@ function GlLine({
   if (gl !== null) {
     return (
       <p className={styles.gl}>
-        <strong>{formatPoints(gl)}</strong> GL points{" "}
+        <strong>{formatPoints(gl)}</strong> {label} points{" "}
         {bodyweight && <span className={styles.muted}>at {formatWeight(bodyweight.kg, unit)} bodyweight</span>}
       </p>
     );
@@ -236,14 +246,14 @@ function GlLine({
   if (blockedBy === "category") {
     return (
       <p className={styles.muted}>
-        GL points hidden. <Link to="/settings#profile">Set your category</Link> to see them.
+        {label} points hidden. <Link to="/settings#profile">Set your category</Link> to see them.
       </p>
     );
   }
   if (blockedBy === "bodyweight") {
     return (
       <p className={styles.muted}>
-        GL points need a bodyweight. <Link to="/settings#bodyweight">Add your bodyweight</Link>.
+        {label} points need a bodyweight. <Link to="/settings#bodyweight">Add your bodyweight</Link>.
       </p>
     );
   }
