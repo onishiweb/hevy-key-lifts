@@ -1,0 +1,13 @@
+.good {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.bad {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.neutral {
+  color: var(--text-muted);
+}

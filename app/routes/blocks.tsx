@@ -1,10 +1,11 @@
 import { data, Form, Link, redirect, useNavigation, useSubmit } from "react-router";
+import { Delta } from "~/components/Delta";
 import { Logo } from "~/components/Logo";
 import { LIFTS, powerlifting, type Lift } from "~/disciplines/powerlifting";
 import { blockStats, decodeReason, type BlockLiftStats, type BlockReason } from "~/domain/blocks";
 import { utcDay } from "~/domain/history";
 import { ensureBlocks, mergeIntoPrevious, renameBlock, resuggestBlocks, splitBlock } from "~/lib/blocks.server";
-import { formatDate, formatDelta, formatSet, formatWeight, type Unit } from "~/lib/format";
+import { formatDate, formatSet, formatWeight, type Unit } from "~/lib/format";
 import { loadLiftData } from "~/lib/lift-data.server";
 import { requireUserId } from "~/lib/session.server";
 import type { Route } from "./+types/blocks";
@@ -179,16 +180,21 @@ function BlockSelect({ name, label, value, blocks }: { name: string; label: stri
 }
 
 function CompareTable({ a, b, unit }: { a: BlockView; b: BlockView; unit: Unit }) {
-  type Row = { label: string; get: (s: BlockLiftStats) => number | null; fmt: (v: number) => string; delta?: (d: number) => string };
+  type Row = {
+    label: string;
+    get: (s: BlockLiftStats) => number | null;
+    fmt: (v: number) => React.ReactNode;
+    delta?: (d: number) => React.ReactNode;
+  };
   const w = (v: number) => formatWeight(v, unit);
   const rows: Row[] = [
-    { label: "Max going in", get: (s) => s.startKg, fmt: w, delta: (x) => formatDelta(x, unit) },
-    { label: "Best in block", get: (s) => s.bestKg, fmt: w, delta: (x) => formatDelta(x, unit) },
-    { label: "Change in block", get: (s) => s.changeKg, fmt: (v) => formatDelta(v, unit) },
+    { label: "Max going in", get: (s) => s.startKg, fmt: w, delta: (x) => <Delta kg={x} unit={unit} /> },
+    { label: "Best in block", get: (s) => s.bestKg, fmt: w, delta: (x) => <Delta kg={x} unit={unit} /> },
+    { label: "Change in block", get: (s) => s.changeKg, fmt: (v) => <Delta kg={v} unit={unit} /> },
     { label: "Avg intensity", get: (s) => s.avgIntensity, fmt: (v) => pct(v), delta: (x) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 100))} pts` },
     { label: "Hard sets", get: (s) => s.hardSets, fmt: (v) => String(v), delta: (x) => `${x >= 0 ? "+" : "−"}${Math.abs(x)}` },
     { label: "Working sets", get: (s) => s.workingSets, fmt: (v) => String(v), delta: (x) => `${x >= 0 ? "+" : "−"}${Math.abs(x)}` },
-    { label: "Tonnage", get: (s) => s.tonnageKg, fmt: w, delta: (x) => formatDelta(x, unit) },
+    { label: "Tonnage", get: (s) => s.tonnageKg, fmt: w, delta: (x) => <Delta kg={x} unit={unit} upIsGood={null} /> },
     { label: "Sessions", get: (s) => s.sessions, fmt: (v) => String(v), delta: (x) => `${x >= 0 ? "+" : "−"}${Math.abs(x)}` },
   ];
 
@@ -272,7 +278,7 @@ function BlockRow({ block, unit, isFirst }: { block: BlockView; unit: Unit; isFi
                     {s.startKg !== null ? formatWeight(s.startKg, unit, { suffix: false }) : "—"} →{" "}
                     <strong>{s.bestKg !== null ? formatWeight(s.bestKg, unit) : "—"}</strong>
                   </span>
-                  {s.changeKg !== null && <span className={styles.muted}>{formatDelta(s.changeKg, unit)}</span>}
+                  {s.changeKg !== null && <Delta kg={s.changeKg} unit={unit} />}
                   {s.top && (
                     <span className={styles.muted}>
                       best {formatSet(s.top, unit)} · {s.hardSets} hard sets

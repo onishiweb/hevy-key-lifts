@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
+import { Delta } from "~/components/Delta";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
 import { Logo } from "~/components/Logo";
 import { LIFTS, SCORE_LABEL, scoreTotal, type Lift } from "~/disciplines/powerlifting";
 import { prEvents, type BestSingle } from "~/domain/history";
 import { currentBests, DEFAULT_WINDOW_DAYS, liftSeries, nearestBodyweight, totalOf } from "~/domain/totals";
-import { formatDate, formatDelta, formatPoints, formatSet, formatWeight } from "~/lib/format";
+import { formatDate, formatPoints, formatSet, formatWeight } from "~/lib/format";
 import { loadLiftData } from "~/lib/lift-data.server";
 import { requireUserId } from "~/lib/session.server";
 import type { Route } from "./+types/dashboard";
@@ -201,7 +202,7 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
                   <strong>{formatWeight(pr.kg, d.unit)}</strong>
                 </span>
                 {pr.previousKg !== null && (
-                  <span className={styles.muted}>{formatDelta(pr.kg - pr.previousKg, d.unit)}</span>
+                  <Delta kg={pr.kg - pr.previousKg} unit={d.unit} />
                 )}
               </li>
             ))}

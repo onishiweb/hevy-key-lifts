@@ -255,12 +255,20 @@ export default function Settings({ loaderData: d, actionData }: Route.ComponentP
             GL uses the entry nearest the date. Entries here are never overwritten by Hevy syncs.
           </p>
           <div className={styles.inputRow}>
-            <input id="bw-input" name="bodyweight" inputMode="decimal" autoComplete="off" className={styles.input} />
+            <input
+              id="bw-input"
+              name="bodyweight"
+              inputMode="decimal"
+              autoComplete="off"
+              className={styles.input}
+              aria-invalid={msg("bodyweight")?.error ? true : undefined}
+              aria-describedby={msg("bodyweight")?.error ? "bw-status" : undefined}
+            />
             <span className={styles.muted}>{unit}</span>
             <button type="submit" className={styles.secondary} disabled={navigation.state !== "idle"}>
               Save
             </button>
-            <Status msg={msg("bodyweight")} />
+            <Status msg={msg("bodyweight")} id="bw-status" />
           </div>
         </Form>
       </section>
@@ -395,10 +403,10 @@ function Radios({
   );
 }
 
-function Status({ msg }: { msg: { error?: string; saved?: string } | null }) {
+function Status({ msg, id }: { msg: { error?: string; saved?: string } | null; id?: string }) {
   if (!msg) return null;
   return msg.error ? (
-    <span role="alert" className={styles.errorText}>
+    <span role="alert" id={id} className={styles.errorText}>
       {msg.error}
     </span>
   ) : (

@@ -59,17 +59,17 @@
 }
 
 .option:has(input:checked) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
 
 .option:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
 .option input {
-  accent-color: var(--accent);
+  accent-color: var(--primary);
   margin: 0;
 }
 
@@ -90,12 +90,13 @@
 }
 
 .input:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--primary);
   outline-offset: 1px;
 }
 
 .input[aria-invalid="true"] {
-  border-color: var(--accent);
+  border-color: var(--error);
+  box-shadow: inset 0 0 0 1px var(--error);
 }
 
 .suffix {
@@ -112,7 +113,11 @@
   margin: var(--space-2) 0 0;
   font-size: 0.875rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--error);
+}
+
+.error::before {
+  content: "⚠ ";
 }
 
 .button {
@@ -122,8 +127,8 @@
   padding: var(--space-3) var(--space-6);
   border: 0;
   border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--primary);
+  color: var(--on-primary);
   cursor: pointer;
 }
 
@@ -132,7 +137,11 @@
   cursor: progress;
 }
 
+.button:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
 .button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }

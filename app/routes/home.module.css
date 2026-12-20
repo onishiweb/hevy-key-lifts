@@ -34,8 +34,8 @@
 
 .button {
   border: 0;
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 .secondary {
@@ -44,9 +44,13 @@
   color: var(--text);
 }
 
+.button:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
 .button:focus-visible,
 .secondary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
