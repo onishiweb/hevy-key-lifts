@@ -3,7 +3,7 @@ import { db } from "~/db/client.server";
 import { exerciseMapping, sets, users } from "~/db/schema";
 import { LIFTS, powerlifting, type Lift } from "~/disciplines/powerlifting";
 import { classifyExercise, type MappingOverride } from "~/domain/classifier";
-import { dailyBests, withRunningPr } from "~/domain/history";
+import { bestSingles, dailyBests, withRunningPr } from "~/domain/history";
 import { getUserId } from "~/lib/session.server";
 import type { Route } from "./+types/dev.lifts";
 
@@ -65,6 +65,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   return {
     setCount: logged.length,
+    singles: bestSingles(logged, powerlifting, overrides),
     competition: Object.fromEntries(
       LIFTS.map((lift) => [lift, rows.filter((r) => r.lift === lift && r.kind === "competition")]),
     ) as Record<Lift, typeof rows>,
@@ -80,7 +81,7 @@ const fmtSet = (r: { weightKg: number; reps: number; rpe: number | null }) =>
 const cell: React.CSSProperties = { padding: "2px 10px", borderBottom: "1px solid var(--border)", textAlign: "left", whiteSpace: "nowrap" };
 
 export default function DevLifts({ loaderData }: Route.ComponentProps) {
-  const { competition, variations, classified, setCount } = loaderData;
+  const { competition, variations, classified, setCount, singles } = loaderData;
   return (
     <main style={{ padding: "var(--space-6) var(--space-4)", fontSize: 14 }}>
       <h1>Lift history (dev)</h1>
@@ -89,10 +90,10 @@ export default function DevLifts({ loaderData }: Route.ComponentProps) {
         otherwise Epley. Warmups, dropsets and sets over 10 reps are ignored. ★ = PR on that day.
       </p>
 
-      <h2>Competition lifts: current best</h2>
+      <h2>Competition lifts: best achieved vs best estimated</h2>
       <table style={{ borderCollapse: "collapse" }}>
         <thead>
-          <tr>{["Lift", "Best e1RM", "Date", "From set", "Method", "Days logged"].map((h) => <th key={h} style={cell}>{h}</th>)}</tr>
+          <tr>{["Lift", "Best single", "Date", "Best e1RM", "Date", "From set", "Method", "Days logged"].map((h) => <th key={h} style={cell}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {LIFTS.map((lift) => {
@@ -101,6 +102,10 @@ export default function DevLifts({ loaderData }: Route.ComponentProps) {
             return (
               <tr key={lift}>
                 <td style={cell}>{lift}</td>
+                <td style={{ ...cell, fontWeight: 700 }}>
+                  {singles[lift] ? `${kg(singles[lift].weightKg)}${singles[lift].rpe !== null ? ` @${singles[lift].rpe}` : ""}` : "—"}
+                </td>
+                <td style={cell}>{singles[lift]?.date ?? ""}</td>
                 <td style={cell}>{top ? kg(top.e1rmKg) : "—"}</td>
                 <td style={cell}>{top?.date ?? ""}</td>
                 <td style={cell}>{top ? `${fmtSet(top)} (${top.exerciseTitle})` : ""}</td>

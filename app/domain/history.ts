@@ -97,3 +97,55 @@ export function withRunningPr<L extends string>(
     return { ...row, isPr };
   });
 }
+
+/** The heaviest single actually lifted on a competition lift (not an estimate). */
+export type BestSingle<L extends string> = {
+  lift: L;
+  date: string;
+  weightKg: number;
+  /** Logged RPE, if any. A single at RPE 8 still counts as achieved. */
+  rpe: number | null;
+  exerciseTemplateId: string;
+  exerciseTitle: string;
+};
+
+/**
+ * Heaviest completed 1-rep competition set per lift. Warmups and dropsets are
+ * excluded; failure sets count (in Hevy "failure" means taken to failure, not
+ * missed). Ties go to the most recent.
+ */
+export function bestSingles<L extends string>(
+  sets: readonly LoggedSet[],
+  discipline: Discipline<L>,
+  overrides?: ReadonlyMap<string, MappingOverride<L>>,
+): Partial<Record<L, BestSingle<L>>> {
+  const classification = new Map<string, ReturnType<typeof classifyExercise<L>>>();
+  const best: Partial<Record<L, BestSingle<L>>> = {};
+
+  for (const set of sets) {
+    if (set.reps !== 1 || set.weightKg === null || !(set.weightKg > 0)) continue;
+    if (set.setType === "warmup" || set.setType === "dropset") continue;
+
+    let c = classification.get(set.exerciseTemplateId);
+    if (!c) {
+      c = classifyExercise({ templateId: set.exerciseTemplateId, title: set.exerciseTitle }, discipline, overrides);
+      classification.set(set.exerciseTemplateId, c);
+    }
+    if (c.lift === null || c.kind !== "competition") continue;
+
+    const date = utcDay(set.performedAt);
+    const current = best[c.lift];
+    if (current && (current.weightKg > set.weightKg || (current.weightKg === set.weightKg && current.date >= date))) {
+      continue;
+    }
+    best[c.lift] = {
+      lift: c.lift,
+      date,
+      weightKg: set.weightKg,
+      rpe: set.rpe,
+      exerciseTemplateId: set.exerciseTemplateId,
+      exerciseTitle: set.exerciseTitle,
+    };
+  }
+  return best;
+}

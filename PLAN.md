@@ -199,3 +199,4 @@ Every card carries the app name and URL, since cards are the main distribution c
 - [x] App name: **Key Lifts** (working title). It's deliberately discipline-neutral; the powerlifting specificity lives in the product. Check domain and App Store availability before final.
 - [x] Units: Hevy setting → kg fallback → override (see Units)
 - [x] Scores: GL default, DOTS toggle; raw default
+- [x] Show **best single** (heaviest competition 1-rep set actually lifted, any RPE) next to **best e1RM** everywhere a lift's best appears. Estimates are labelled as estimates. `app/domain/history.ts` → `bestSingles()`.

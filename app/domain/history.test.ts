@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { powerlifting, type Lift } from "~/disciplines/powerlifting";
 import type { MappingOverride } from "./classifier";
 import { epley } from "./e1rm";
-import { dailyBests, utcDay, withRunningPr } from "./history";
+import { bestSingles, dailyBests, utcDay, withRunningPr } from "./history";
 import type { LoggedSet } from "./types";
 
 const at = (iso: string) => new Date(iso);
@@ -133,5 +133,63 @@ describe("withRunningPr", () => {
       ["2026-12-05", "competition", true],
       ["2026-12-05", "variation", true],
     ]);
+  });
+});
+
+describe("bestSingles", () => {
+  it("returns the heaviest actual single per competition lift, regardless of RPE", () => {
+    const best = bestSingles(
+      [
+        s({ weightKg: 95, reps: 8 }), // big e1RM, but not a single
+        s({ performedAt: at("2026-12-10T08:00:00Z"), weightKg: 120, reps: 1 }),
+        s({ performedAt: at("2026-11-10T08:00:00Z"), weightKg: 117.5, reps: 1, rpe: 9 }),
+        s({ exerciseTemplateId: "D20D7BBE", exerciseTitle: "Sumo Deadlift", weightKg: 130, reps: 1, rpe: 8 }),
+        s({ exerciseTemplateId: "C6272009", exerciseTitle: "Deadlift (Barbell)", weightKg: 125, reps: 1 }),
+      ],
+      powerlifting,
+    );
+    expect(best.squat).toEqual({
+      lift: "squat",
+      date: "2026-12-10",
+      weightKg: 120,
+      rpe: null,
+      exerciseTemplateId: "D04AC939",
+      exerciseTitle: "Squat (Barbell)",
+    });
+    expect(best.deadlift).toMatchObject({ weightKg: 130, rpe: 8, exerciseTitle: "Sumo Deadlift" });
+    expect(best.bench).toBeUndefined();
+  });
+
+  it("ignores warmups, dropsets, variations and ignored exercises; counts failure sets", () => {
+    const best = bestSingles(
+      [
+        s({ setType: "warmup", weightKg: 200, reps: 1 }),
+        s({ setType: "dropset", weightKg: 190, reps: 1 }),
+        s({ exerciseTemplateId: "CE1054CE", exerciseTitle: "Pause Squat (Barbell)", weightKg: 180, reps: 1 }),
+        s({ exerciseTemplateId: "3D0C7C75", exerciseTitle: "Goblet Squat", weightKg: 170, reps: 1 }),
+        s({ weightKg: null, reps: 1 }),
+        s({ setType: "failure", weightKg: 110, reps: 1 }),
+      ],
+      powerlifting,
+    );
+    expect(best.squat).toMatchObject({ weightKg: 110 });
+  });
+
+  it("breaks ties towards the most recent single", () => {
+    const best = bestSingles(
+      [
+        s({ performedAt: at("2026-12-10T08:00:00Z"), weightKg: 120, reps: 1 }),
+        s({ performedAt: at("2026-10-10T08:00:00Z"), weightKg: 120, reps: 1 }),
+        s({ performedAt: at("2026-12-12T08:00:00Z"), weightKg: 120, reps: 1 }),
+      ],
+      powerlifting,
+    );
+    expect(best.squat?.date).toBe("2026-12-12");
+  });
+
+  it("respects overrides (a promoted variation can set the best single)", () => {
+    const overrides = new Map<string, MappingOverride<Lift>>([["1283BBA6", { lift: "squat", kind: "competition" }]]);
+    const best = bestSingles([s({ exerciseTemplateId: "1283BBA6", exerciseTitle: "Full Squat", weightKg: 125, reps: 1 })], powerlifting, overrides);
+    expect(best.squat).toMatchObject({ weightKg: 125 });
   });
 });
