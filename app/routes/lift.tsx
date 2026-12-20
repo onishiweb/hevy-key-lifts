@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { data, Link } from "react-router";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
+import { Logo } from "~/components/Logo";
 import { LIFTS, type Lift } from "~/disciplines/powerlifting";
 import type { DailyBest } from "~/domain/history";
 import { currentBests, DEFAULT_WINDOW_DAYS, liftSeries, variationSummaries } from "~/domain/totals";
@@ -80,7 +81,12 @@ export default function LiftPage({ loaderData: d }: Route.ComponentProps) {
   return (
     <main className={styles.main}>
       <nav className={styles.crumbs} aria-label="Breadcrumb">
-        <Link to="/dashboard">← Dashboard</Link>
+        <Link to="/dashboard" className={styles.brand}>
+          <Logo height={22} />
+          Key Lifts
+        </Link>
+        <span aria-hidden="true" className={styles.muted}>/</span>
+        <span aria-current="page">{meta.label}</span>
       </nav>
 
       <h1 className={styles.title}>

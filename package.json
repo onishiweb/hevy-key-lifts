@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "db:generate": "drizzle-kit generate",
-    "hevy:types": "node scripts/hevy-types.mjs"
+    "hevy:types": "node scripts/hevy-types.mjs",
+    "icons": "node scripts/build-icons.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "1.2.2",
@@ -36,12 +37,14 @@
     "@netlify/vite-plugin": "^3.2.0",
     "@netlify/vite-plugin-react-router": "^4.0.1",
     "@react-router/dev": "^8.5.5",
+    "@resvg/resvg-js": "2.6.2",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.2",
     "drizzle-kit": "1.0.0-rc.6",
     "openapi-typescript": "^7.13.0",
+    "png-to-ico": "2.1.8",
     "typescript": "~5.9.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
