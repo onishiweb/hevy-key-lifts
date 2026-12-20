@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DailyBest } from "./history";
-import { currentBests, liftSeries, nearestBodyweight, totalOf } from "./totals";
+import { currentBests, liftSeries, nearestBodyweight, rollingSeries, totalOf, variationSummaries } from "./totals";
 
 type L = "squat" | "bench" | "deadlift";
 const LIFTS = ["squat", "bench", "deadlift"] as const;
@@ -112,5 +112,53 @@ describe("liftSeries", () => {
 
   it("returns empty series for untrained lifts", () => {
     expect(series.deadlift).toEqual([]);
+  });
+});
+
+describe("rollingSeries", () => {
+  it("sorts its input", () => {
+    expect(rollingSeries([{ date: "2026-02-01", e1rm: 2 }, { date: "2026-01-01", e1rm: 1 }]).map((p) => p.date)).toEqual([
+      "2026-01-01",
+      "2026-02-01",
+    ]);
+  });
+});
+
+describe("variationSummaries", () => {
+  const v = (date: string, id: string, title: string, e1rmKg: number) => ({ ...row(date, "squat", e1rmKg, "variation"), exerciseTemplateId: id, exerciseTitle: title });
+  const rows = [
+    v("2026-06-01", "CE1054CE", "Pause Squat (Barbell)", 110),
+    v("2026-11-30", "CE1054CE", "Pause Squat (Barbell)", 100),
+    v("2026-12-10", "CE1054CE", "Pause Squat (Barbell)", 104),
+    v("2026-03-01", "5046D0A9", "Front Squat", 90),
+    row("2026-12-10", "squat", 120), // competition: ignored here
+    { ...row("2026-12-10", "bench", 80, "variation"), exerciseTemplateId: "50DFDFAB", exerciseTitle: "Incline" }, // other lift
+  ];
+
+  it("summarises each variation, most-trained first, relative to the competition max", () => {
+    const [pause, front, ...rest] = variationSummaries(rows, "squat", "2026-12-20", 120);
+    expect(rest).toEqual([]);
+    expect(pause).toMatchObject({
+      exerciseTemplateId: "CE1054CE",
+      sessions: 3,
+      sessionsInWindow: 2,
+      firstDate: "2026-06-01",
+      lastDate: "2026-12-10",
+      bestKg: 110,
+      bestDate: "2026-06-01",
+      recentBestKg: 104,
+    });
+    expect(pause!.ofCompetition).toBeCloseTo(104 / 120, 6);
+    expect(pause!.series.map((p) => [p.date, p.e1rmKg, p.breakBefore])).toEqual([
+      ["2026-06-01", 110, false],
+      ["2026-11-30", 100, true],
+      ["2026-12-10", 104, false],
+    ]);
+    expect(front).toMatchObject({ sessions: 1, recentBestKg: null, ofCompetition: null });
+  });
+
+  it("has no ratio without a competition max", () => {
+    expect(variationSummaries(rows, "squat", "2026-12-20", null)[0]!.ofCompetition).toBeNull();
+    expect(variationSummaries(rows, "deadlift", "2026-12-20", 100)).toEqual([]);
   });
 });

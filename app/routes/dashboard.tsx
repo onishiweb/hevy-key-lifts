@@ -1,14 +1,11 @@
-import { and, eq } from "drizzle-orm";
 import { useMemo, useState } from "react";
-import { Form, Link, redirect } from "react-router";
+import { Form, Link } from "react-router";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
-import { db } from "~/db/client.server";
-import { bodyweights, exerciseMapping, sets, syncState, users } from "~/db/schema";
-import { ipfGlPoints, LIFTS, powerlifting, type Lift } from "~/disciplines/powerlifting";
-import type { MappingOverride } from "~/domain/classifier";
-import { dailyBests, dailySingles, prEvents, type BestSingle } from "~/domain/history";
+import { ipfGlPoints, LIFTS, type Lift } from "~/disciplines/powerlifting";
+import { prEvents, type BestSingle } from "~/domain/history";
 import { currentBests, DEFAULT_WINDOW_DAYS, liftSeries, nearestBodyweight, totalOf } from "~/domain/totals";
 import { formatDate, formatDelta, formatPoints, formatSet, formatWeight } from "~/lib/format";
+import { loadLiftData } from "~/lib/lift-data.server";
 import { requireUserId } from "~/lib/session.server";
 import type { Route } from "./+types/dashboard";
 import styles from "./dashboard.module.css";
@@ -25,35 +22,7 @@ const LIFT_META: Record<Lift, { label: string; color: string }> = {
 
 export async function loader({ request }: Route.LoaderArgs) {
   const userId = await requireUserId(request);
-  const [user] = await db.select().from(users).where(eq(users.id, userId));
-  if (!user) throw redirect("/");
-  if (!user.onboardedAt) throw redirect("/onboarding");
-
-  const [[sync], logged, mappings, bws] = await Promise.all([
-    db.select().from(syncState).where(eq(syncState.userId, userId)),
-    db
-      .select({
-        performedAt: sets.performedAt,
-        exerciseTemplateId: sets.exerciseTemplateId,
-        exerciseTitle: sets.exerciseTitle,
-        setType: sets.setType,
-        weightKg: sets.weightKg,
-        reps: sets.reps,
-        rpe: sets.rpe,
-      })
-      .from(sets)
-      .where(eq(sets.userId, userId)),
-    db.select().from(exerciseMapping).where(and(eq(exerciseMapping.userId, userId), eq(exerciseMapping.source, "user"))),
-    db.select({ date: bodyweights.date, kg: bodyweights.kg }).from(bodyweights).where(eq(bodyweights.userId, userId)),
-  ]);
-  if (!sync?.lastSyncedAt) throw redirect("/sync");
-
-  const overrides = new Map<string, MappingOverride<Lift>>(
-    mappings.map((m) => [m.exerciseTemplateId, { lift: m.lift, kind: m.kind }]),
-  );
-  const daily = dailyBests(logged, powerlifting, overrides);
-  const singles = dailySingles(logged, powerlifting, overrides);
-  const today = new Date().toISOString().slice(0, 10);
+  const { user, lastSyncedAt, daily, singles, bodyweights: bws, today } = await loadLiftData(userId);
 
   const current = currentBests(daily, today);
   const bestSingle: Partial<Record<Lift, BestSingle<Lift>>> = {};
@@ -76,7 +45,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     unit: user.unitPref,
     equipment: user.equipment,
     windowDays: DEFAULT_WINDOW_DAYS,
-    lastSyncedAt: sync.lastSyncedAt.toISOString(),
+    lastSyncedAt: lastSyncedAt.toISOString(),
     lifts: LIFTS.map((lift) => ({
       lift,
       current: current[lift] ?? null,
@@ -156,7 +125,9 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
               <svg width="16" height="8" aria-hidden="true">
                 <line x1="0" x2="16" y1="4" y2="4" stroke={LIFT_META[lift].color} strokeWidth="2" strokeLinecap="round" />
               </svg>
-              {LIFT_META[lift].label}
+              <Link to={`/lift/${lift}`} className={styles.tileLink}>
+                {LIFT_META[lift].label}
+              </Link>
             </h2>
             <dl className={styles.stats}>
               <div>

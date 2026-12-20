@@ -210,3 +210,19 @@
   font-size: 0.8125rem;
   color: var(--text-muted);
 }
+
+.tileLink {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.tileLink::after {
+  content: " →";
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.tileLink:hover,
+.tileLink:focus-visible {
+  text-decoration: underline;
+}

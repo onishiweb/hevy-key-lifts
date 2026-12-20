@@ -8,7 +8,13 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formatDate, formatWeight, toUnit, type Unit } from "~/lib/format";
 import styles from "./LiftTrendChart.module.css";
 
-export type ChartLift = { id: string; label: string; color: string };
+export type ChartLift = {
+  id: string;
+  label: string;
+  color: string;
+  /** Context line (e.g. competition behind a variation): thinner, drawn first. */
+  reference?: boolean;
+};
 export type ChartSeriesPoint = {
   date: string;
   e1rmKg: number;
@@ -29,10 +35,13 @@ type Props = {
   windowDays: number;
   /** First date shown (ISO), or null for all data. */
   from: string | null;
+  height?: number;
+  /** Small multiple: no legend list (the card heading names the lines). */
+  compact?: boolean;
 };
 
-const HEIGHT = 300;
-const MARGIN = { top: 16, right: 88, bottom: 32, left: 48 };
+const FULL_MARGIN = { top: 16, right: 88, bottom: 32, left: 48 };
+const COMPACT_MARGIN = { top: 12, right: 40, bottom: 28, left: 40 };
 const LABEL_MIN_GAP = 16;
 const DAY_MS = 86_400_000;
 
@@ -84,7 +93,8 @@ function statusAt(points: readonly ChartSeriesPoint[], date: string, windowDays:
     : { kind: "carried", kg: last.e1rmKg, since: last.date };
 }
 
-export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from }: Props) {
+export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from, height: HEIGHT = 300, compact = false }: Props) {
+  const MARGIN = compact ? COMPACT_MARGIN : FULL_MARGIN;
   const [wrapRef, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
   const clipId = useId();
@@ -163,6 +173,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from 
 
   return (
     <div className={styles.wrap} ref={wrapRef}>
+      {!compact && (
       <ul className={styles.legend} aria-label="Legend">
         {lifts.map((l) => (
           <li key={l.id}>
@@ -188,6 +199,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from 
         )}
         <li className={styles.legendNote}>Lines: best e1RM over the previous {windowLabel} (estimated)</li>
       </ul>
+      )}
 
       <div className={styles.plot}>
         <svg
@@ -207,7 +219,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from 
             ))}
 
             <g clipPath={`url(#${clipId})`}>
-              {lifts.map((l) => {
+              {[...lifts].sort((a, b) => Number(!!b.reference) - Number(!!a.reference)).map((l) => {
                 const pts = series[l.id] ?? [];
                 return (
                   <g key={l.id}>
@@ -228,7 +240,19 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from 
                         />
                       ) : null,
                     )}
-                    {runs(pts).map((run) => (
+                    {runs(pts).map((run) =>
+                      run.length === 1 ? (
+                        // A lone session (no line to draw): mark it so it's visible.
+                        <circle
+                          key={run[0]!.date}
+                          cx={px(run[0]!)}
+                          cy={py(run[0]!.e1rmKg)}
+                          r={4}
+                          fill={l.color}
+                          stroke="var(--surface)"
+                          strokeWidth={2}
+                        />
+                      ) : (
                       <LinePath
                         key={run[0]!.date}
                         data={run}
@@ -236,11 +260,12 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from 
                         y={(p) => py(p.e1rmKg)}
                         curve={curveStepAfter}
                         stroke={l.color}
-                        strokeWidth={2}
+                        strokeWidth={l.reference ? 1.5 : 2}
                         strokeLinejoin="round"
                         strokeLinecap="round"
                       />
-                    ))}
+                      ),
+                    )}
                   </g>
                 );
               })}
@@ -265,7 +290,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from 
             {labelsFit &&
               ends.map((e) => (
                 <text key={e.lift.id} x={innerW + 8} y={e.y} dy="0.32em" className={styles.endLabel}>
-                  {e.lift.label} {formatWeight(e.kg, unit, { suffix: false })}
+                  {compact ? formatWeight(e.kg, unit, { suffix: false }) : `${e.lift.label} ${formatWeight(e.kg, unit, { suffix: false })}`}
                 </text>
               ))}
 
