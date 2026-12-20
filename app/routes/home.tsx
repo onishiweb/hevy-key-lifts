@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { data, Form, Link } from "react-router";
+import { data, Form, Link, redirect } from "react-router";
 import { db } from "~/db/client.server";
 import { syncState, users } from "~/db/schema";
 import { hevyGet } from "~/hevy/client.server";
@@ -32,6 +32,8 @@ export async function loader({ request }: Route.LoaderArgs) {
       { headers: { "Set-Cookie": await destroySession(session) } },
     );
   }
+
+  if (!user.onboardedAt) throw redirect("/onboarding");
 
   const [sync] = await db
     .select({ status: syncState.status, lastSyncedAt: syncState.lastSyncedAt })

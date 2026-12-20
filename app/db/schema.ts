@@ -42,6 +42,8 @@ export const users = pgTable("users", {
   unitPref: unitPref().notNull().default("kg"),
   sex: sex(),
   equipment: equipment().notNull().default("raw"),
+  /** Set when the user finishes (or skips through) onboarding. */
+  onboardedAt: timestamp({ withTimezone: true }),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

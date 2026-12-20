@@ -5,6 +5,7 @@ export default [
   route("auth/hevy", "routes/auth.hevy.ts"),
   route("auth/callback", "routes/auth.callback.tsx"),
   route("auth/disconnect", "routes/auth.disconnect.ts"),
+  route("onboarding", "routes/onboarding.tsx"),
   route("sync", "routes/sync.tsx"),
   route("healthz", "routes/healthz.ts"),
   route("dev/hevy", "routes/dev.hevy.ts"),
