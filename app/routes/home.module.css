@@ -54,3 +54,9 @@
   outline-offset: 2px;
 }
 
+
+.topbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-4);
+}

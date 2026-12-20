@@ -46,8 +46,10 @@
   --chart-axis: #8a8a93;
 }
 
+/* Dark theme: follows the system unless the user picked a theme
+   (data-theme on <html>, set from the "theme" cookie by app/root.tsx). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0f0f12;
     --surface: #18181d;
     --text: #f1f1f3;
@@ -64,7 +66,32 @@
     --lift-deadlift: #ac7d1b;
     --chart-grid: #26262d;
     --chart-axis: #77777f;
+    color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f0f12;
+  --surface: #18181d;
+  --text: #f1f1f3;
+  --text-muted: #a0a0aa;
+  --border: #2b2b33;
+  --primary: #b59ce1; /* dark text on it: 8.0:1 */
+  --primary-hover: #c7b1ef;
+  --primary-soft: #322843;
+  --on-primary: #0f0f12;
+  --error: #ff7f75;
+  --success: #6fc884;
+  --lift-squat: #2376a4;
+  --lift-bench: #ad4a57;
+  --lift-deadlift: #ac7d1b;
+  --chart-grid: #26262d;
+  --chart-axis: #77777f;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 *,

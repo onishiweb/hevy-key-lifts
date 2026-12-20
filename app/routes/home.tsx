@@ -3,6 +3,7 @@ import { data, Form, redirect } from "react-router";
 import { db } from "~/db/client.server";
 import { syncState, users } from "~/db/schema";
 import { Logo } from "~/components/Logo";
+import { ThemeToggle } from "~/components/ThemeToggle";
 import { destroySession, getSession } from "~/lib/session.server";
 import type { Route } from "./+types/home";
 import styles from "./home.module.css";
@@ -39,6 +40,9 @@ export async function loader({ request }: Route.LoaderArgs) {
 export default function Home() {
   return (
     <main className={styles.main}>
+      <div className={styles.topbar}>
+        <ThemeToggle />
+      </div>
       <h1 className={styles.title}>
         <Logo height={56} className={styles.logo} />
         Key Lifts

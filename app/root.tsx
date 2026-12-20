@@ -1,5 +1,6 @@
 import {
   isRouteErrorResponse,
+  useRouteLoaderData,
   Links,
   Meta,
   Outlet,
@@ -9,6 +10,11 @@ import {
 
 import type { Route } from "./+types/root";
 import "./styles/tokens.css";
+import { themeFromCookie, type Theme } from "./lib/theme";
+
+export function loader({ request }: Route.LoaderArgs) {
+  return { theme: themeFromCookie(request.headers.get("Cookie")) };
+}
 
 export const links: Route.LinksFunction = () => [
   { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
@@ -18,13 +24,20 @@ export const links: Route.LinksFunction = () => [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  const theme: Theme = useRouteLoaderData<typeof loader>("root")?.theme ?? "system";
   return (
-    <html lang="en">
+    <html lang="en" data-theme={theme === "system" ? undefined : theme}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#0f0f12" media="(prefers-color-scheme: dark)" />
+        {theme === "system" ? (
+          <>
+            <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)" />
+            <meta name="theme-color" content="#0f0f12" media="(prefers-color-scheme: dark)" />
+          </>
+        ) : (
+          <meta name="theme-color" content={theme === "dark" ? "#0f0f12" : "#f7f7f5"} />
+        )}
         <Meta />
         <Links />
       </head>

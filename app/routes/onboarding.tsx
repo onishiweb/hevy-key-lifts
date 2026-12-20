@@ -1,4 +1,5 @@
 import { desc, eq, sql } from "drizzle-orm";
+import { ThemeToggle } from "~/components/ThemeToggle";
 import { useId, useState } from "react";
 import { data, Form, redirect, useNavigation } from "react-router";
 import { db } from "~/db/client.server";
@@ -115,6 +116,9 @@ export default function Onboarding({ loaderData, actionData }: Route.ComponentPr
 
   return (
     <main className={styles.main}>
+      <div className={styles.topbar}>
+        <ThemeToggle />
+      </div>
       <h1 className={styles.title}>{loaderData.editing ? "Your details" : "Two quick things"}</h1>
       <p className={styles.lede}>
         {loaderData.editing

@@ -1,7 +1,8 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { useMemo, useState } from "react";
-import { data, Form, Link, useFetcher, useNavigation } from "react-router";
+import { data, Form, Link, useFetcher, useNavigation, useRouteLoaderData } from "react-router";
 import { Logo } from "~/components/Logo";
+import { applyTheme, ThemeToggle } from "~/components/ThemeToggle";
 import { db } from "~/db/client.server";
 import { bodyweights, exerciseMapping, users } from "~/db/schema";
 import { LIFTS, powerlifting, type Lift } from "~/disciplines/powerlifting";
@@ -12,6 +13,8 @@ import { loadLiftData } from "~/lib/lift-data.server";
 import { choiceOptions, decodeChoice, encodeChoice } from "~/lib/mapping";
 import { parseBodyweight } from "~/lib/onboarding";
 import { requireUserId } from "~/lib/session.server";
+import { isTheme, THEMES, type Theme } from "~/lib/theme";
+import type { loader as rootLoader } from "~/root";
 import type { Route } from "./+types/settings";
 import styles from "./settings.module.css";
 
@@ -163,6 +166,7 @@ export default function Settings({ loaderData: d, actionData }: Route.ComponentP
 
   return (
     <main className={styles.main}>
+      <div className={styles.topbar}>
       <nav className={styles.crumbs} aria-label="Breadcrumb">
         <Link to="/dashboard" className={styles.brand}>
           <Logo height={22} />
@@ -171,6 +175,8 @@ export default function Settings({ loaderData: d, actionData }: Route.ComponentP
         <span aria-hidden="true" className={styles.muted}>/</span>
         <span aria-current="page">Settings</span>
       </nav>
+        <ThemeToggle />
+      </div>
 
       <h1 className={styles.title}>Settings</h1>
 
@@ -272,6 +278,8 @@ export default function Settings({ loaderData: d, actionData }: Route.ComponentP
           </div>
         </Form>
       </section>
+
+      <Appearance />
 
       <section id="account" className={styles.card} aria-labelledby="account-heading">
         <h2 id="account-heading" className={styles.sectionTitle}>Account</h2>
@@ -413,5 +421,46 @@ function Status({ msg, id }: { msg: { error?: string; saved?: string } | null; i
     <span role="status" className={styles.savedText}>
       {msg.saved}
     </span>
+  );
+}
+
+const THEME_LABEL: Record<Theme, string> = { system: "Match my device", light: "Light", dark: "Dark" };
+
+function Appearance() {
+  const saved = useRouteLoaderData<typeof rootLoader>("root")?.theme ?? "system";
+  const fetcher = useFetcher();
+  const pending = fetcher.formData?.get("theme");
+  const theme = isTheme(pending) ? pending : saved;
+  return (
+    <section id="appearance" className={styles.card} aria-labelledby="appearance-heading">
+      <h2 id="appearance-heading" className={styles.sectionTitle}>Appearance</h2>
+      <fetcher.Form
+        method="post"
+        action="/theme"
+        onChange={(e) => {
+          const value = new FormData(e.currentTarget).get("theme");
+          if (!isTheme(value)) return;
+          applyTheme(value);
+          fetcher.submit({ theme: value, js: "1" }, { method: "post", action: "/theme" });
+        }}
+      >
+        <input type="hidden" name="redirectTo" value="/settings#appearance" />
+        <fieldset className={styles.fieldset}>
+          <legend className={styles.legend}>Theme</legend>
+          <div className={styles.options}>
+            {THEMES.map((t) => (
+              <label key={t} className={styles.option}>
+                <input type="radio" name="theme" value={t} checked={theme === t} onChange={() => {}} />
+                {THEME_LABEL[t]}
+              </label>
+            ))}
+          </div>
+          <p className={styles.help}>Saved on this device. The sun/moon button at the top of each page switches quickly.</p>
+        </fieldset>
+        <noscript>
+          <button type="submit" className={styles.secondary}>Save</button>
+        </noscript>
+      </fetcher.Form>
+    </section>
   );
 }
