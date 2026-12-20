@@ -6,4 +6,5 @@ export default [
   route("auth/callback", "routes/auth.callback.tsx"),
   route("auth/disconnect", "routes/auth.disconnect.ts"),
   route("healthz", "routes/healthz.ts"),
+  route("dev/hevy", "routes/dev.hevy.ts"),
 ] satisfies RouteConfig;

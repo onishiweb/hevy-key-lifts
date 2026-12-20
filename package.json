@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "hevy:types": "node scripts/hevy-types.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "1.2.2",
@@ -33,6 +34,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.2",
     "drizzle-kit": "1.0.0-rc.6",
+    "openapi-typescript": "^7.13.0",
     "typescript": "~5.9.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
