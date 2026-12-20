@@ -207,51 +207,51 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
       </ul>
       )}
 
-      {/* Hover readout: sits in a reserved band above the plot so it never covers the data. */}
-      <div className={`${styles.readout} ${compact ? styles.readoutCompact : ""}`}>
-        {activeDate && (
-          <div
-            ref={tooltipRef}
-            className={styles.tooltip}
-            role="status"
-            style={{ left: tooltipLeft }}
-          >
-            <span className={styles.tooltipDate}>{formatDate(activeDate)}</span>
-            {lifts.map((l) => {
-              const st = statusAt(series[l.id] ?? [], activeDate, windowDays);
-              const single = singlesByDate.get(activeDate)?.find((s) => s.lift === l.id);
-              return (
-                <div key={l.id} className={styles.tooltipRow}>
-                  <svg width="12" height="8" aria-hidden="true">
-                    <line x1="0" x2="12" y1="4" y2="4" stroke={l.color} strokeWidth="2" strokeLinecap="round" />
-                  </svg>
-                  {st.kind === "none" ? (
-                    <>
-                      <strong>—</strong>
-                      <span className={styles.tooltipName}>{l.label}</span>
-                    </>
-                  ) : st.kind === "stale" ? (
-                    <span className={styles.tooltipName}>
-                      {l.label}: no sets for {st.weeks} weeks (last {formatWeight(st.kg, unit)}, {formatDate(st.since)})
-                    </span>
-                  ) : (
-                    <>
-                      <strong>{formatWeight(st.kg, unit)}</strong>
-                      <span className={styles.tooltipName}>
-                        {l.label}
-                        {st.kind === "carried" && ` · as of ${formatDate(st.since)}`}
-                        {single && ` · single ${formatWeight(single.weightKg, unit)}${single.rpe !== null ? ` @${single.rpe}` : ""}`}
-                      </span>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
       <div className={styles.plot}>
+        {/* Hover readout: anchored to the top edge of the plot area and growing
+            upward, so it may cover the legend or title but never the data. */}
+        <div className={styles.readout} style={{ top: MARGIN.top }}>
+          {activeDate && (
+            <div
+              ref={tooltipRef}
+              className={styles.tooltip}
+              role="status"
+              style={{ left: tooltipLeft }}
+            >
+              <span className={styles.tooltipDate}>{formatDate(activeDate)}</span>
+              {lifts.map((l) => {
+                const st = statusAt(series[l.id] ?? [], activeDate, windowDays);
+                const single = singlesByDate.get(activeDate)?.find((s) => s.lift === l.id);
+                return (
+                  <div key={l.id} className={styles.tooltipRow}>
+                    <svg width="12" height="8" aria-hidden="true">
+                      <line x1="0" x2="12" y1="4" y2="4" stroke={l.color} strokeWidth="2" strokeLinecap="round" />
+                    </svg>
+                    {st.kind === "none" ? (
+                      <>
+                        <strong>—</strong>
+                        <span className={styles.tooltipName}>{l.label}</span>
+                      </>
+                    ) : st.kind === "stale" ? (
+                      <span className={styles.tooltipName}>
+                        {l.label}: no sets for {st.weeks} weeks (last {formatWeight(st.kg, unit)}, {formatDate(st.since)})
+                      </span>
+                    ) : (
+                      <>
+                        <strong>{formatWeight(st.kg, unit)}</strong>
+                        <span className={styles.tooltipName}>
+                          {l.label}
+                          {st.kind === "carried" && ` · as of ${formatDate(st.since)}`}
+                          {single && ` · single ${formatWeight(single.weightKg, unit)}${single.rpe !== null ? ` @${single.rpe}` : ""}`}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
         <svg
           width={width}
           height={HEIGHT}

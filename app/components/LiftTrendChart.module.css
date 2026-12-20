@@ -56,41 +56,40 @@
   outline-offset: 2px;
 }
 
-/* Reserved band above the plot for the hover readout: fixed height, so the
-   chart doesn't move when it appears, and nothing covers the data. */
+/* Zero-height anchor on the plot's top edge; the readout grows upward from it. */
 .readout {
-  position: relative;
-  height: 52px;
-}
-
-.readoutCompact {
-  height: 44px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  z-index: 5;
 }
 
 .tooltip {
   position: absolute;
-  bottom: 4px;
+  bottom: 6px;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px var(--space-4);
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
   max-width: 100%;
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
   font-size: 0.8125rem;
   pointer-events: none;
 }
 
 .tooltipDate {
+  margin-bottom: 2px;
   color: var(--text-muted);
   font-weight: 600;
 }
 
 .tooltipRow {
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
   gap: var(--space-2);
   white-space: nowrap;
