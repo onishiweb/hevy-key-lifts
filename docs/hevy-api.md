@@ -1,6 +1,6 @@
 # Hevy API notes
 
-Status: **partial.** The OAuth section was verified on 2026-12-20. The rest of the checklist in PLAN.md ("Hevy API — verify first") belongs to agent task 2.
+Status: **partial.** The OAuth section was verified on 2026-12-20, and the flow was tested against the live token endpoint. The rest of the checklist in PLAN.md ("Hevy API — verify first") belongs to agent task 2.
 
 Sources:
 - OpenAPI spec: https://developers.hevy.com/openapi.json (version 0.0.1, server `https://api.hevyapp.com`)
@@ -39,6 +39,19 @@ Token exchange: form-encoded POST with `grant_type=authorization_code`, `code`, 
 }
 ```
 The response includes `user_id`, so it can go straight into `users.hevy_user_id`.
+
+### Observed behaviour (tested 2026-12-20)
+- Token errors use the standard OAuth JSON shape `{"error": "...", "error_description": "..."}`:
+  - Bad client credentials: `401 invalid_client`.
+  - Bad or used authorization code: `invalid_grant: Invalid authorization code`.
+  - Bad refresh token: `invalid_grant`. We treat `invalid_grant` on refresh as "reconnect required" and delete the stored tokens.
+- The token exchange also sends `redirect_uri` (standard OAuth). Hevy accepts it.
+- No token revocation endpoint is documented. Disconnect deletes our data only, and users can remove the app in Hevy.
+
+### Implementation
+- `app/hevy/oauth.ts`: pure helpers (unit tested).
+- `app/hevy/tokens.server.ts`: encrypted storage plus refresh with a row lease (`oauth_tokens.refresh_lock_until`) so single-use refresh tokens are never spent twice.
+- `app/hevy/client.server.ts`: `hevyGet()`. Refreshes near expiry, and on a 401 retries once with a forced refresh.
 
 ### App registration rules
 - Up to 5 redirect URIs per app, exact match. They must be `https://`, with no `#fragment` and no credentials. `http://localhost` is allowed for development.

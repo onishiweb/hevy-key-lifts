@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "efb2e2cb-8b5d-4c75-8bad-6447a920b228",
+  "prevIds": [
+    "dc01a3e7-f0a7-4241-bcf6-a1e7d9241b74"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "oauth_tokens",
+        "refresh_lock_until"
+      ],
+      "writes": [
+        "s|col|public.oauth_tokens.refresh_lock_until",
+        "n|col|public.oauth_tokens.refresh_lock_until",
+        "e|col|public.oauth_tokens.refresh_lock_until"
+      ],
+      "reads": [
+        "n|tbl|public.oauth_tokens",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "oauth_tokens",
+        "updated_at"
+      ],
+      "writes": [
+        "s|col|public.oauth_tokens.updated_at",
+        "n|col|public.oauth_tokens.updated_at",
+        "e|col|public.oauth_tokens.updated_at"
+      ],
+      "reads": [
+        "n|tbl|public.oauth_tokens",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "oauth_tokens",
+        "name": "refresh_lock_until",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "oauth_tokens",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

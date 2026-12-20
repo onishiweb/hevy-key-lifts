@@ -1,0 +1,2 @@
+ALTER TABLE "oauth_tokens" ADD COLUMN "refresh_lock_until" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "oauth_tokens" ADD COLUMN "updated_at" timestamp with time zone DEFAULT now() NOT NULL;

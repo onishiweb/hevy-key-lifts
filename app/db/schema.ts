@@ -48,6 +48,10 @@ export const oauthTokens = pgTable("oauth_tokens", {
   accessToken: text().notNull(),
   refreshToken: text().notNull(),
   expiresAt: timestamp({ withTimezone: true }).notNull(),
+  // Lease for refreshing. Hevy refresh tokens are single-use, so only one
+  // request may refresh at a time; others wait for the new token.
+  refreshLockUntil: timestamp({ withTimezone: true }),
+  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
 export const syncState = pgTable("sync_state", {

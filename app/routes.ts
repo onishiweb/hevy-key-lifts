@@ -2,6 +2,8 @@ import { type RouteConfig, index, route } from "@react-router/dev/routes";
 
 export default [
   index("routes/home.tsx"),
+  route("auth/hevy", "routes/auth.hevy.ts"),
   route("auth/callback", "routes/auth.callback.tsx"),
+  route("auth/disconnect", "routes/auth.disconnect.ts"),
   route("healthz", "routes/healthz.ts"),
 ] satisfies RouteConfig;

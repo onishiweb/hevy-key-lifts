@@ -1,28 +1,72 @@
+import { timingSafeEqual } from "node:crypto";
+import { data, Link, redirect } from "react-router";
+import { completeConnect } from "~/hevy/connect.server";
+import { HevyOAuthError, resolveRedirectUri } from "~/hevy/oauth";
+import { env } from "~/lib/env.server";
+import { commitSession, getSession, oauthStateCookie } from "~/lib/session.server";
 import type { Route } from "./+types/auth.callback";
 
-// OAuth redirect target registered with Hevy. The code exchange is built in
-// agent task 3 (PLAN.md); for now this only confirms the route resolves.
-export function loader({ request }: Route.LoaderArgs) {
+function sameState(a: unknown, b: string | null): boolean {
+  if (typeof a !== "string" || !b) return false;
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
+export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
-  return {
-    hasCode: url.searchParams.has("code"),
-    error: url.searchParams.get("error"),
-  };
+  const stateCookie = oauthStateCookie();
+  const clearState = await stateCookie.serialize("", { maxAge: 0 });
+  const fail = (message: string, status = 400) =>
+    data({ message }, { status, headers: { "Set-Cookie": clearState } });
+
+  const hevyError = url.searchParams.get("error");
+  if (hevyError) {
+    return fail(
+      hevyError === "access_denied"
+        ? "You cancelled the connection in Hevy."
+        : `Hevy returned an error: ${hevyError}`,
+    );
+  }
+
+  const expected = await stateCookie.parse(request.headers.get("Cookie"));
+  if (!sameState(expected, url.searchParams.get("state"))) {
+    return fail("This sign-in link expired or was already used. Please try again.");
+  }
+
+  const code = url.searchParams.get("code");
+  if (!code) return fail("Hevy didn't send an authorization code.");
+
+  try {
+    const userId = await completeConnect(
+      code,
+      resolveRedirectUri(request.url, env.hevyRedirectUri),
+    );
+    const session = await getSession(request);
+    session.set("userId", userId);
+    const headers = new Headers();
+    headers.append("Set-Cookie", clearState);
+    headers.append("Set-Cookie", await commitSession(session));
+    return redirect("/", { headers });
+  } catch (error) {
+    console.error(`Hevy connect failed: ${String(error)}`);
+    return fail(
+      error instanceof HevyOAuthError
+        ? "Hevy didn't accept the connection. Please try again."
+        : "Something went wrong connecting to Hevy. Please try again.",
+      502,
+    );
+  }
 }
 
 export default function AuthCallback({ loaderData }: Route.ComponentProps) {
   return (
-    <main style={{ padding: "var(--space-8) var(--space-4)" }}>
-      <h1>Hevy connection</h1>
-      {loaderData.error ? (
-        <p>Hevy returned an error: {loaderData.error}</p>
-      ) : (
-        <p>
-          {loaderData.hasCode
-            ? "Received an authorization code. Token exchange isn't wired up yet."
-            : "No authorization code in this request."}
-        </p>
-      )}
+    <main style={{ maxWidth: "40rem", margin: "0 auto", padding: "var(--space-8) var(--space-4)" }}>
+      <h1>Couldn't connect to Hevy</h1>
+      <p>{loaderData.message}</p>
+      <p>
+        <Link to="/">Back to Key Lifts</Link>
+      </p>
     </main>
   );
 }
