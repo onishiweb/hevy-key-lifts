@@ -47,6 +47,7 @@ describe("dailyBests", () => {
         weightKg: 150,
         reps: 3,
         rpe: null,
+        topSingleKg: null, // the 200 single was a warmup
       },
     ]);
   });

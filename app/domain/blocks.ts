@@ -1,7 +1,7 @@
 import { classifyExercise, type MappingOverride } from "./classifier";
 import { MAX_REPS_FOR_ESTIMATE } from "./e1rm";
 import { utcDay, type DailyBest } from "./history";
-import { DEFAULT_WINDOW_DAYS } from "./totals";
+import { DEFAULT_WINDOW_DAYS, maxAsOf } from "./totals";
 import type { Discipline, LoggedSet } from "./types";
 
 const DAY_MS = 86_400_000;
@@ -154,16 +154,6 @@ export function isHardSet(set: { weightKg: number; reps: number; rpe: number | n
   return repsInReserve <= HARD_SET_RIR;
 }
 
-/** Best competition e1RM for a lift in the window (asOf − window, asOf]. */
-function rollingBestAsOf<L extends string>(rows: readonly DailyBest<L>[], asOfDay: number, windowDays: number): number | null {
-  let best: number | null = null;
-  for (const r of rows) {
-    const d = dayNumber(r.date);
-    if (d > asOfDay - windowDays && d <= asOfDay && (best === null || r.e1rmKg > best)) best = r.e1rmKg;
-  }
-  return best;
-}
-
 /**
  * Per-lift stats for the block [startDate, endDate] (endDate null = up to asOf).
  * Only competition sets count; warmups and dropsets are not working sets.
@@ -185,7 +175,7 @@ export function blockStats<L extends string>(
   for (const lift of discipline.lifts) {
     const liftRows = daily.filter((r) => r.lift === lift && r.kind === "competition");
     const inBlock = liftRows.filter((r) => dayNumber(r.date) >= start && dayNumber(r.date) <= end);
-    const before = rollingBestAsOf(liftRows, start - 1, windowDays);
+    const before = maxAsOf(daily, lift, start - 1, windowDays);
     const firstInBlock = [...inBlock].sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
     const startKg = before ?? firstInBlock?.e1rmKg ?? null;
     out[lift] = {
@@ -223,7 +213,7 @@ export function blockStats<L extends string>(
     if (s.startKg) intensitySum[c.lift] = (intensitySum[c.lift] ?? 0) + set.weightKg / s.startKg;
     const key = `${c.lift}|${day}`;
     if (!maxCache.has(key)) {
-      maxCache.set(key, rollingBestAsOf(daily.filter((r) => r.lift === c.lift && r.kind === "competition"), day, windowDays));
+      maxCache.set(key, maxAsOf(daily, c.lift, day, windowDays));
     }
     if (isHardSet({ weightKg: set.weightKg, reps: set.reps, rpe: set.rpe }, maxCache.get(key) ?? null)) s.hardSets += 1;
   }

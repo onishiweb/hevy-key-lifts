@@ -7,27 +7,58 @@ const DAY_MS = 86_400_000;
 const dayNumber = (isoDate: string) => Math.floor(Date.parse(`${isoDate}T00:00:00Z`) / DAY_MS);
 
 /**
- * Best competition e1RM per lift within the window ending on `asOf` (inclusive),
- * i.e. the days (asOf − window, asOf]. Lifts with nothing in the window are absent.
+ * A competition single at least this share of the max going into its day
+ * replaces older estimates: a real heavy lift is better evidence than an
+ * earlier high-rep estimate. Light technique singles (below it) don't.
+ */
+export const SINGLE_RESET_SHARE = 0.9;
+
+type RollingRow<T> = { day: number; e1rm: number; topSingleKg: number | null; row: T };
+
+/**
+ * The best row as of `asOfDay`: highest e1RM among sessions in the window
+ * (asOf − window, asOf], where a heavy single restarts the window at its day.
+ * `rows` must be sorted by day.
+ */
+export function bestAsOf<T>(rows: readonly RollingRow<T>[], asOfDay: number, windowDays: number): RollingRow<T> | null {
+  let best: RollingRow<T> | null = null;
+  for (const r of rows) {
+    if (r.day > asOfDay) break;
+    if (r.day <= asOfDay - windowDays) continue;
+    if (best && r.topSingleKg !== null && r.topSingleKg >= SINGLE_RESET_SHARE * best.e1rm) best = null;
+    if (!best || r.e1rm >= best.e1rm) best = r;
+  }
+  return best;
+}
+
+function rollingRows<L extends string>(rows: readonly DailyBest<L>[], lift: L): RollingRow<DailyBest<L>>[] {
+  return rows
+    .filter((r) => r.kind === "competition" && r.lift === lift)
+    .map((r) => ({ day: dayNumber(r.date), e1rm: r.e1rmKg, topSingleKg: r.topSingleKg, row: r }))
+    .sort((a, b) => a.day - b.day);
+}
+
+/**
+ * Current max per lift as of `asOf`: best competition e1RM in the trailing
+ * window, with heavy singles overriding older estimates (see bestAsOf).
+ * Lifts with nothing in the window are absent.
  */
 export function currentBests<L extends string>(
   rows: readonly DailyBest<L>[],
   asOf: string,
   windowDays = DEFAULT_WINDOW_DAYS,
 ): Partial<Record<L, DailyBest<L>>> {
-  const end = dayNumber(asOf);
-  const start = end - windowDays;
   const best: Partial<Record<L, DailyBest<L>>> = {};
-  for (const row of rows) {
-    if (row.kind !== "competition") continue;
-    const d = dayNumber(row.date);
-    if (d <= start || d > end) continue;
-    const current = best[row.lift];
-    if (!current || row.e1rmKg > current.e1rmKg || (row.e1rmKg === current.e1rmKg && row.date > current.date)) {
-      best[row.lift] = row;
-    }
+  for (const lift of new Set(rows.map((r) => r.lift))) {
+    const found = bestAsOf(rollingRows(rows, lift), dayNumber(asOf), windowDays);
+    if (found) best[lift] = found.row;
   }
   return best;
+}
+
+/** Current max (kg) for one lift as of a day number, same rule as currentBests. */
+export function maxAsOf<L extends string>(rows: readonly DailyBest<L>[], lift: L, asOfDay: number, windowDays = DEFAULT_WINDOW_DAYS): number | null {
+  return bestAsOf(rollingRows(rows, lift), asOfDay, windowDays)?.e1rm ?? null;
 }
 
 /** Sum of a value per lift, or null unless every lift has one (a total needs all three). */
@@ -68,12 +99,10 @@ export function nearestBodyweight(
 export type LiftSeriesPoint = {
   /** A day this lift was trained (competition sets). */
   date: string;
-  /** Best competition e1RM in the trailing window as of this session. */
+  /** Current max as of this session (same rule as the totals). */
   e1rmKg: number;
-  /** This session's own best e1RM (may be below the rolling best); null on the "today" point. */
-  sessionE1rmKg: number | null;
-  /** The extra point that carries the line to `asOf`, so its end matches the current max. */
-  isAsOf: boolean;
+  /** This session's own best e1RM (may be below the current max). */
+  sessionE1rmKg: number;
   /**
    * More than one window has passed since the previous session of this lift,
    * so the line can't honestly continue: the chart bridges it as a break.
@@ -83,76 +112,46 @@ export type LiftSeriesPoint = {
   daysSincePrevious: number | null;
 };
 
-type Session = { date: string; e1rm: number };
+type Session = { date: string; e1rm: number; topSingleKg?: number | null };
 
 /**
- * Rolling-window series over one exercise's sessions: each point is the best
- * e1RM in the trailing window as of that session. Breaks longer than the
- * window are flagged. With `asOf`, the line is carried to that date using the
- * same rule (if anything is still in the window).
+ * Rolling series over one exercise's sessions: each point is the current max
+ * as of that session (bestAsOf). The line ends at the last session. Breaks
+ * longer than the window are flagged.
  */
-export function rollingSeries(
-  sessionsIn: readonly Session[],
-  windowDays = DEFAULT_WINDOW_DAYS,
-  asOf?: string,
-): LiftSeriesPoint[] {
+export function rollingSeries(sessionsIn: readonly Session[], windowDays = DEFAULT_WINDOW_DAYS): LiftSeriesPoint[] {
   const sessions = sessionsIn
-    .map((s) => ({ date: s.date, day: dayNumber(s.date), e1rm: s.e1rm }))
+    .map((s) => ({ date: s.date, day: dayNumber(s.date), e1rm: s.e1rm, topSingleKg: s.topSingleKg ?? null, row: null }))
     .sort((a, b) => a.day - b.day);
-  const points: LiftSeriesPoint[] = sessions.map((s, i) => {
-    let best = s.e1rm;
-    for (let j = i - 1; j >= 0 && sessions[j]!.day > s.day - windowDays; j--) {
-      best = Math.max(best, sessions[j]!.e1rm);
-    }
+  return sessions.map((s, i) => {
     const prev = i > 0 ? sessions[i - 1]! : null;
     const gap = prev ? s.day - prev.day : null;
     return {
       date: s.date,
-      e1rmKg: best,
+      e1rmKg: bestAsOf(sessions, s.day, windowDays)!.e1rm,
       sessionE1rmKg: s.e1rm,
       breakBefore: gap !== null && gap > windowDays,
       daysSincePrevious: gap,
-      isAsOf: false,
     };
   });
-
-  const last = sessions.at(-1);
-  if (asOf && last && dayNumber(asOf) > last.day) {
-    const end = dayNumber(asOf);
-    const inWindow = sessions.filter((s) => s.day > end - windowDays);
-    if (inWindow.length > 0) {
-      points.push({
-        date: asOf,
-        e1rmKg: Math.max(...inWindow.map((s) => s.e1rm)),
-        sessionE1rmKg: null,
-        breakBefore: false,
-        daysSincePrevious: end - last.day,
-        isAsOf: true,
-      });
-    }
-  }
-  return points;
 }
 
 /**
  * Chart series per lift, sampled only on days that lift was trained: the line
  * changes when you do the lift, never because another lift's session moved an
- * old set out of the window. Each value uses the same rule as the total (best
- * e1RM in the trailing window), so the chart and headline numbers agree.
+ * old set out of the window. Values use the same rule as the totals.
  */
 export function liftSeries<L extends string>(
   rows: readonly DailyBest<L>[],
   lifts: readonly L[],
   windowDays = DEFAULT_WINDOW_DAYS,
-  /** If given (ISO date after the last session), extend each line to it with that day's current max. */
-  asOf?: string,
 ): Record<L, LiftSeriesPoint[]> {
   const out = {} as Record<L, LiftSeriesPoint[]>;
   for (const lift of lifts) {
     const sessions = rows
       .filter((r) => r.kind === "competition" && r.lift === lift)
-      .map((r) => ({ date: r.date, e1rm: r.e1rmKg }));
-    out[lift] = rollingSeries(sessions, windowDays, asOf);
+      .map((r) => ({ date: r.date, e1rm: r.e1rmKg, topSingleKg: r.topSingleKg }));
+    out[lift] = rollingSeries(sessions, windowDays);
   }
   return out;
 }

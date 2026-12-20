@@ -47,7 +47,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     bestEver,
     bestSingle,
     sessionsInWindow: competition.filter((r) => r.date > windowStart).length,
-    series: liftSeries(daily, [lift], DEFAULT_WINDOW_DAYS, today)[lift],
+    series: liftSeries(daily, [lift])[lift],
     singles: liftSingles.map((s) => ({ date: s.date, lift: "competition", weightKg: s.weightKg, rpe: s.rpe })),
     variations: variationSummaries(daily, lift, today, current?.e1rmKg ?? null),
     recentSessions: competition.slice(-12).reverse(),

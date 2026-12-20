@@ -103,6 +103,7 @@ Keep `raw` jsonb on workouts so the data can be reprocessed without a resync. In
 
 ### Totals and scores
 - Total = best recent e1RM per lift. Default rolling window: 8 weeks. Also show "best actual total" when all three lifts have logged singles.
+  - *Decided 2026-12-20:* a competition single ≥ 90% of the max going into its day **overrides older estimates** (the window restarts at that day; same-day and later sets still count). A real heavy lift beats an old high-rep Epley estimate; light technique singles don't reset anything. Applies to current max, totals, chart lines and blocks. Chart lines end at each lift's last session.
 - IPF GL with the official coefficients for sex × equipment × event (classic/equipped 3-lift). Use the bodyweight nearest the date. No bodyweight → hide GL and prompt the user for one.
 
 ### Blocks

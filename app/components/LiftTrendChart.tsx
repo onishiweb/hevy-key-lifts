@@ -20,8 +20,6 @@ export type ChartSeriesPoint = {
   e1rmKg: number;
   breakBefore: boolean;
   daysSincePrevious: number | null;
-  /** Today's current max (carries the line to the right edge); not a training day. */
-  isAsOf: boolean;
 };
 export type ChartSingle = { date: string; lift: string; weightKg: number; rpe: number | null };
 
@@ -74,7 +72,6 @@ function runs(points: readonly ChartSeriesPoint[]) {
 type LiftStatus =
   | { kind: "none" }
   | { kind: "session"; kg: number }
-  | { kind: "today"; kg: number }
   | { kind: "carried"; kg: number; since: string }
   | { kind: "stale"; kg: number; since: string; weeks: number };
 
@@ -86,7 +83,7 @@ function statusAt(points: readonly ChartSeriesPoint[], date: string, windowDays:
     last = p;
   }
   if (!last) return { kind: "none" };
-  if (last.date === date) return last.isAsOf ? { kind: "today", kg: last.e1rmKg } : { kind: "session", kg: last.e1rmKg };
+  if (last.date === date) return { kind: "session", kg: last.e1rmKg };
   const days = Math.round((toTime(date) - toTime(last.date)) / DAY_MS);
   return days > windowDays
     ? { kind: "stale", kg: last.e1rmKg, since: last.date, weeks: Math.floor(days / 7) }
@@ -347,10 +344,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
             role="status"
             style={{ left: Math.min(MARGIN.left + activeX + 12, width - 230), top: MARGIN.top }}
           >
-            <div className={styles.tooltipDate}>
-              {formatDate(activeDate)}
-              {lifts.some((l) => (series[l.id] ?? []).some((p) => p.isAsOf && p.date === activeDate)) && " · today"}
-            </div>
+            <div className={styles.tooltipDate}>{formatDate(activeDate)}</div>
             {lifts.map((l) => {
               const st = statusAt(series[l.id] ?? [], activeDate, windowDays);
               const single = singlesByDate.get(activeDate)?.find((s) => s.lift === l.id);
@@ -374,7 +368,6 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
                       <span className={styles.tooltipName}>
                         {l.label}
                         {st.kind === "carried" && ` · as of ${formatDate(st.since)}`}
-                        {st.kind === "today" && " · current max"}
                         {single && ` · single ${formatWeight(single.weightKg, unit)}${single.rpe !== null ? ` @${single.rpe}` : ""}`}
                       </span>
                     </>
@@ -404,13 +397,13 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
             </thead>
             <tbody>
               {[...stops]
-                .filter((date) => singlesByDate.has(date) || lifts.some((l) => (series[l.id] ?? []).some((p) => p.date === date && !p.isAsOf)))
+                .filter((date) => singlesByDate.has(date) || lifts.some((l) => (series[l.id] ?? []).some((p) => p.date === date)))
                 .reverse()
                 .map((date) => (
                 <tr key={date}>
                   <th scope="row">{formatDate(date)}</th>
                   {lifts.map((l) => {
-                    const p = (series[l.id] ?? []).find((q) => q.date === date && !q.isAsOf);
+                    const p = (series[l.id] ?? []).find((q) => q.date === date);
                     const single = singlesByDate.get(date)?.find((s) => s.lift === l.id);
                     return (
                       <td key={l.id}>

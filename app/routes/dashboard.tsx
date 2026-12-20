@@ -65,7 +65,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     glBlockedBy,
     scoreLabel: SCORE_LABEL[user.scorePref],
     scoreKind: user.scorePref,
-    series: liftSeries(daily, LIFTS, DEFAULT_WINDOW_DAYS, today),
+    series: liftSeries(daily, LIFTS),
     singles: singles.map((s) => ({ date: s.date, lift: s.lift, weightKg: s.weightKg, rpe: s.rpe })),
     prs: prEvents(daily, singles).slice(-8).reverse(),
   };

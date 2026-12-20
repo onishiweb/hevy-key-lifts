@@ -17,6 +17,8 @@ export type DailyBest<L extends string> = {
   weightKg: number;
   reps: number;
   rpe: number | null;
+  /** Heaviest single (1 rep, working set) of this exercise that day, or null. Lets real singles override older estimates. */
+  topSingleKg: number | null;
 };
 
 export function utcDay(d: Date): string {
@@ -36,6 +38,7 @@ export function dailyBests<L extends string>(
 ): DailyBest<L>[] {
   const classification = new Map<string, ReturnType<typeof classifyExercise<L>>>();
   const best = new Map<string, DailyBest<L>>();
+  const topSingle = new Map<string, number>();
 
   for (const set of sets) {
     let c = classification.get(set.exerciseTemplateId);
@@ -57,6 +60,7 @@ export function dailyBests<L extends string>(
       c.kind === "competition"
         ? `${date}|${c.lift}|competition`
         : `${date}|${c.lift}|variation|${set.exerciseTemplateId}`;
+    if (set.reps === 1 && (topSingle.get(key) ?? 0) < set.weightKg!) topSingle.set(key, set.weightKg!);
     const current = best.get(key);
     if (current && current.e1rmKg >= estimate.e1rmKg) continue;
 
@@ -71,7 +75,12 @@ export function dailyBests<L extends string>(
       weightKg: set.weightKg!,
       reps: set.reps!,
       rpe: set.rpe,
+      topSingleKg: null,
     });
+  }
+  for (const [key, kg] of topSingle) {
+    const row = best.get(key);
+    if (row) row.topSingleKg = kg;
   }
 
   const liftOrder = new Map(discipline.lifts.map((l, i) => [l, i]));

@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { DailyBest } from "./history";
-import { currentBests, liftSeries, nearestBodyweight, rollingSeries, totalOf, variationSummaries } from "./totals";
+import { currentBests, liftSeries, maxAsOf, nearestBodyweight, rollingSeries, SINGLE_RESET_SHARE, totalOf, variationSummaries } from "./totals";
 
 type L = "squat" | "bench" | "deadlift";
 const LIFTS = ["squat", "bench", "deadlift"] as const;
-const row = (date: string, lift: L, e1rmKg: number, kind: "competition" | "variation" = "competition"): DailyBest<L> => ({
-  date, lift, kind, e1rmKg, exerciseTemplateId: "X", exerciseTitle: "X", method: "epley", weightKg: 1, reps: 1, rpe: null,
+const row = (
+  date: string,
+  lift: L,
+  e1rmKg: number,
+  kind: "competition" | "variation" = "competition",
+  topSingleKg: number | null = null,
+): DailyBest<L> => ({
+  date, lift, kind, e1rmKg, exerciseTemplateId: "X", exerciseTitle: "X", method: "epley", weightKg: 1, reps: 1, rpe: null, topSingleKg,
 });
+const dayNum = (d: string) => Math.floor(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
 
 describe("currentBests", () => {
   const rows = [
@@ -90,24 +97,9 @@ describe("liftSeries", () => {
     expect(series.squat[2]).toMatchObject({ e1rmKg: 120, breakBefore: false, daysSincePrevious: 54 });
   });
 
-  it("extends each line to asOf with the current max, matching the totals", () => {
-    const withToday = liftSeries(
-      [row("2026-10-20", "deadlift", 136.2), row("2026-12-14", "deadlift", 130), row("2026-08-01", "bench", 80)],
-      LIFTS,
-      56,
-      "2026-12-20",
-    );
-    // 20 Oct has aged out by 20 Dec, so the line ends at 130, like the tile.
-    expect(withToday.deadlift.map((p) => [p.date, p.e1rmKg, p.isAsOf])).toEqual([
-      ["2026-10-20", 136.2, false],
-      ["2026-12-14", 136.2, false],
-      ["2026-12-20", 130, true],
-    ]);
-    expect(withToday.deadlift.at(-1)).toMatchObject({ sessionE1rmKg: null, daysSincePrevious: 6 });
-    // Nothing in the window any more: the line just ends at the last session.
-    expect(withToday.bench.map((p) => p.date)).toEqual(["2026-08-01"]);
-    // asOf on the last session day adds nothing.
-    expect(liftSeries([row("2026-12-20", "squat", 1)], LIFTS, 56, "2026-12-20").squat).toHaveLength(1);
+  it("ends each line at the lift's last session", () => {
+    expect(series.squat.at(-1)!.date).toBe("2026-12-18");
+    expect(series.bench.at(-1)!.date).toBe("2026-12-16");
   });
 
   it("returns empty series for untrained lifts", () => {
@@ -160,5 +152,44 @@ describe("variationSummaries", () => {
   it("has no ratio without a competition max", () => {
     expect(variationSummaries(rows, "squat", "2026-12-20", null)[0]!.ofCompetition).toBeNull();
     expect(variationSummaries(rows, "deadlift", "2026-12-20", 100)).toEqual([]);
+  });
+});
+
+describe("heavy singles override older estimates", () => {
+  // The real deadlift case: 107.5 × 8 on 20 Oct (est. 136), then a 130 single on 14 Dec.
+  const deadlift = [row("2026-10-20", "deadlift", 136), row("2026-12-14", "deadlift", 130, "competition", 130)];
+
+  it("ends the line on the single instead of floating above it", () => {
+    expect(liftSeries(deadlift, LIFTS).deadlift.map((p) => [p.date, p.e1rmKg])).toEqual([
+      ["2026-10-20", 136],
+      ["2026-12-14", 130],
+    ]);
+  });
+
+  it("agrees with the current max (tiles/totals) and the blocks' max", () => {
+    expect(currentBests(deadlift, "2026-12-14").deadlift?.e1rmKg).toBe(130);
+    expect(currentBests(deadlift, "2026-12-20").deadlift?.e1rmKg).toBe(130);
+    expect(maxAsOf(deadlift, "deadlift", dayNum("2026-12-14"))).toBe(130);
+  });
+
+  it("ignores light technique singles", () => {
+    const light = [row("2026-10-20", "deadlift", 136), row("2026-11-10", "deadlift", 110, "competition", 100)];
+    expect(100 / 136).toBeLessThan(SINGLE_RESET_SHARE);
+    expect(liftSeries(light, LIFTS).deadlift.at(-1)!.e1rmKg).toBe(136);
+  });
+
+  it("keeps later and same-day sets after the single", () => {
+    const rows = [
+      row("2026-10-01", "squat", 125),
+      row("2026-11-01", "squat", 118, "competition", 115), // 115 ≥ 90% of 125: reset; same-day best is 118
+      row("2026-11-08", "squat", 121),
+    ];
+    expect(liftSeries(rows, LIFTS).squat.map((p) => p.e1rmKg)).toEqual([125, 118, 121]);
+    expect(currentBests(rows, "2026-11-10").squat?.e1rmKg).toBe(121);
+  });
+
+  it("only resets inside the window", () => {
+    expect(maxAsOf([row("2026-10-20", "deadlift", 136)], "deadlift", dayNum("2026-12-20"))).toBeNull();
+    expect(maxAsOf([], "deadlift", dayNum("2026-12-20"))).toBeNull();
   });
 });
