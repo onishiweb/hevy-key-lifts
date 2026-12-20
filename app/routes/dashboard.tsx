@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Delta } from "~/components/Delta";
+import { HeroNumber } from "~/components/HeroNumber";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
 import { LIFTS, SCORE_LABEL, scoreTotal, type Lift } from "~/disciplines/powerlifting";
 import { prEvents, type BestSingle } from "~/domain/history";
@@ -92,24 +93,34 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
       <h1 className={styles.visuallyHidden}>Dashboard</h1>
 
       <section className={styles.totals} aria-labelledby="total-heading">
-        <div>
-          <h2 id="total-heading" className={styles.label}>
-            Estimated total <span className={styles.muted}>· best e1RMs, last {windowLabel}</span>
-          </h2>
-          {d.total.kg !== null ? (
-            <p className={styles.hero}>{formatWeight(d.total.kg, d.unit)}</p>
-          ) : (
-            <p className={styles.heroEmpty}>Train all three lifts within {windowLabel} to see a total.</p>
-          )}
-          <GlLine gl={d.total.gl} label={d.scoreLabel} blockedBy={d.total.kg !== null ? d.glBlockedBy : null} bodyweight={d.bodyweight} unit={d.unit} />
-        </div>
-        {d.singlesTotal.kg !== null && (
-          <div className={styles.secondaryTotal}>
-            <h2 className={styles.label}>Best singles total <span className={styles.muted}>· actual lifts, all time</span></h2>
-            <p className={styles.figure}>{formatWeight(d.singlesTotal.kg, d.unit)}</p>
-            {d.singlesTotal.gl !== null && <p className={styles.muted}>{formatPoints(d.singlesTotal.gl)} {d.scoreLabel}</p>}
-          </div>
+        <h2 id="total-heading" className={styles.eyebrow}>
+          Estimated total <span className={styles.eyebrowNote}>· best e1RMs, last {windowLabel}</span>
+        </h2>
+        {d.total.kg !== null ? (
+          <p className={styles.heroLine}>
+            <HeroNumber value={formatWeight(d.total.kg, d.unit, { suffix: false })} unit={d.unit} />
+          </p>
+        ) : (
+          <p className={styles.heroEmpty}>Train all three lifts within {windowLabel} to see a total.</p>
         )}
+        <div className={styles.totalsMeta}>
+          <GlLine gl={d.total.gl} label={d.scoreLabel} blockedBy={d.total.kg !== null ? d.glBlockedBy : null} bodyweight={d.bodyweight} unit={d.unit} />
+          {d.singlesTotal.kg !== null && (
+            <div className={styles.secondaryTotal}>
+              <h2 className={styles.label}>
+                Best singles total <span className={styles.muted}>· actual lifts, all time</span>
+              </h2>
+              <p className={styles.secondaryFigure}>
+                {formatWeight(d.singlesTotal.kg, d.unit)}
+                {d.singlesTotal.gl !== null && (
+                  <span className={styles.secondaryScore}>
+                    {formatPoints(d.singlesTotal.gl)} {d.scoreLabel}
+                  </span>
+                )}
+              </p>
+            </div>
+          )}
+        </div>
       </section>
 
       <section className={styles.tiles} aria-label="Lifts">

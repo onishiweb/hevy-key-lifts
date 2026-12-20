@@ -1,0 +1,83 @@
+/* The dashboard's headline figure: 10rem on wide screens, 15vw on narrow ones. */
+.hero {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.06em;
+  font-size: min(10rem, 15vw);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.figure {
+  display: inline-flex;
+}
+
+/* One clipped window per digit; the reel inside holds 0–9 stacked. */
+.column {
+  position: relative;
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+}
+
+.reel {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  transform: translate(-50%, calc(var(--digit) * -1em));
+}
+
+.reel span,
+.sizer {
+  display: block;
+  height: 1em;
+  line-height: 1;
+  text-align: center;
+}
+
+/* Invisible copy of the real digit: gives the column that digit's width. */
+.sizer {
+  visibility: hidden;
+}
+
+.sep {
+  display: inline-block;
+}
+
+/* Scroll up from 0 to the digit; left to right, a beat apart. */
+.animate .reel {
+  animation: roll 1.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--order) * 90ms);
+}
+
+@keyframes roll {
+  from {
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate .reel {
+    animation: none;
+  }
+}
+
+.unit {
+  margin-left: 0.08em;
+  font-size: 0.28em;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
