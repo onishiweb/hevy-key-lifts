@@ -92,6 +92,7 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
         </h1>
         <nav className={styles.nav} aria-label="Account">
           <span className={styles.muted}>Synced {formatDate(d.lastSyncedAt.slice(0, 10))}</span>
+          <Link to="/blocks">Blocks</Link>
           <Link to="/sync">Sync</Link>
           <Form method="post" action="/auth/disconnect">
             <button type="submit" className={styles.linkButton}>

@@ -42,6 +42,8 @@ export async function loadLiftData(userId: string) {
 
   return {
     user,
+    logged,
+    overrides,
     lastSyncedAt: sync.lastSyncedAt,
     daily: dailyBests(logged, powerlifting, overrides),
     singles: dailySingles(logged, powerlifting, overrides),

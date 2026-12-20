@@ -9,6 +9,7 @@ import {
   snakeCase,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -165,12 +166,17 @@ export const blocks = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    name: text().notNull(),
+    /** Null until the user names it; shown as "Block N" meanwhile. */
+    name: text(),
     startDate: date().notNull(),
+    /** Day before the next block starts; null for the current (last) block. Kept in sync by normaliseBlockEnds(). */
     endDate: date(),
+    /** auto = suggested and untouched; user = created or edited (never replaced by re-suggesting). */
     source: source().notNull().default("auto"),
+    /** Why the suggestion started here, e.g. "gap:9" or "routines". */
+    reason: text(),
   },
-  (t) => [index("blocks_user_start_idx").on(t.userId, t.startDate)],
+  (t) => [uniqueIndex("blocks_user_start_uq").on(t.userId, t.startDate)],
 );
 
 export const meets = pgTable("meets", {

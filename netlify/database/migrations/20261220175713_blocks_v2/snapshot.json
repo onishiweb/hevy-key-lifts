@@ -1,0 +1,149 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "620cf0eb-64b1-476d-92d5-8d31f47716cf",
+  "prevIds": [
+    "753464f4-3728-4cdb-9f96-d3d4595ca8af"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "blocks",
+        "blocks_user_start_idx"
+      ],
+      "writes": [
+        "s|idx|public.blocks_user_start_idx",
+        "n|idx|public.blocks_user_start_idx",
+        "e|idx|public.blocks_user_start_idx",
+        "n|rel|public.blocks_user_start_idx"
+      ],
+      "reads": [
+        "e|tbl|public.blocks",
+        "n|sch|public",
+        "e|col|public.blocks.user_id",
+        "e|col|public.blocks.start_date"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "blocks",
+        "reason"
+      ],
+      "writes": [
+        "s|col|public.blocks.reason",
+        "n|col|public.blocks.reason",
+        "e|col|public.blocks.reason"
+      ],
+      "reads": [
+        "n|tbl|public.blocks",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "blocks",
+        "name"
+      ],
+      "writes": [
+        "s|colprop|public.blocks.name.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.blocks",
+        "n|sch|public",
+        "n|col|public.blocks.name"
+      ],
+      "sqlHash": "db58a766e6b5e880"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "blocks",
+        "blocks_user_start_uq"
+      ],
+      "writes": [
+        "s|idx|public.blocks_user_start_uq",
+        "n|idx|public.blocks_user_start_uq",
+        "e|idx|public.blocks_user_start_uq",
+        "n|rel|public.blocks_user_start_uq"
+      ],
+      "reads": [
+        "n|tbl|public.blocks",
+        "n|sch|public",
+        "n|col|public.blocks.user_id",
+        "n|col|public.blocks.start_date"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "blocks",
+        "name": "reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "blocks",
+        "name": "blocks_user_start_uq",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "start_date",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"blocks_user_start_idx\"]"
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"blocks\",\"name\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}
