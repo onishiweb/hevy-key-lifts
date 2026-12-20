@@ -1,6 +1,5 @@
-import { neon } from "@netlify/neon";
-import { drizzle } from "drizzle-orm/neon-http";
-import * as schema from "./schema";
+import { drizzle } from "drizzle-orm/netlify-db";
 
-// neon() reads NETLIFY_DATABASE_URL, which Netlify DB sets automatically.
-export const db = drizzle({ client: neon(), schema, casing: "snake_case" });
+// Reads NETLIFY_DB_URL, which Netlify Database sets in builds, functions and
+// local dev (via @netlify/vite-plugin or `netlify dev`).
+export const db = drizzle();

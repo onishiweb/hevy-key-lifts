@@ -12,14 +12,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
-    "@netlify/neon": "^0.1.2",
+    "@netlify/database": "^2.0.6",
     "@react-router/node": "^8.5.5",
-    "drizzle-orm": "^0.45.4",
+    "drizzle-orm": "1.0.0-rc.6",
     "isbot": "^5.2.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -33,7 +31,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.2",
-    "drizzle-kit": "^0.31.11",
+    "drizzle-kit": "1.0.0-rc.6",
     "typescript": "~5.9.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

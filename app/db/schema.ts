@@ -4,13 +4,16 @@ import {
   integer,
   jsonb,
   pgEnum,
-  pgTable,
   primaryKey,
   real,
+  snakeCase,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+
+// camelCase keys in TS, snake_case columns in Postgres.
+const pgTable = snakeCase.table;
 
 // All weights are stored in kg (PLAN.md principle 5).
 
