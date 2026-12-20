@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { powerlifting, type Lift } from "~/disciplines/powerlifting";
 import type { MappingOverride } from "./classifier";
 import { epley } from "./e1rm";
-import { bestSingles, dailyBests, utcDay, withRunningPr } from "./history";
+import { bestSingles, dailyBests, dailySingles, prEvents, utcDay, withRunningPr } from "./history";
 import type { LoggedSet } from "./types";
 
 const at = (iso: string) => new Date(iso);
@@ -191,5 +191,37 @@ describe("bestSingles", () => {
     const overrides = new Map<string, MappingOverride<Lift>>([["1283BBA6", { lift: "squat", kind: "competition" }]]);
     const best = bestSingles([s({ exerciseTemplateId: "1283BBA6", exerciseTitle: "Full Squat", weightKg: 125, reps: 1 })], powerlifting, overrides);
     expect(best.squat).toMatchObject({ weightKg: 125 });
+  });
+});
+
+describe("dailySingles and prEvents", () => {
+  const sets = [
+    s({ performedAt: at("2026-10-01T08:00:00Z"), weightKg: 110, reps: 1 }),
+    s({ performedAt: at("2026-10-01T08:00:00Z"), weightKg: 105, reps: 1 }),
+    s({ performedAt: at("2026-11-01T08:00:00Z"), weightKg: 108, reps: 1, rpe: 8 }),
+    s({ performedAt: at("2026-12-18T08:00:00Z"), weightKg: 120, reps: 1 }),
+    s({ performedAt: at("2026-12-18T08:00:00Z"), setType: "warmup", weightKg: 130, reps: 1 }),
+    s({ performedAt: at("2026-12-18T08:00:00Z"), exerciseTemplateId: "CE1054CE", exerciseTitle: "Pause Squat (Barbell)", weightKg: 140, reps: 1 }),
+    s({ performedAt: at("2026-12-18T08:00:00Z"), weightKg: 125, reps: 2 }),
+    s({ performedAt: at("2026-12-18T08:00:00Z"), weightKg: null, reps: 1 }),
+  ];
+
+  it("keeps the heaviest competition single per day", () => {
+    expect(dailySingles(sets, powerlifting).map((x) => [x.date, x.weightKg])).toEqual([
+      ["2026-10-01", 110],
+      ["2026-11-01", 108],
+      ["2026-12-18", 120],
+    ]);
+  });
+
+  it("lists e1RM and single PRs in date order, not counting the first entry", () => {
+    const daily = dailyBests(sets, powerlifting);
+    const events = prEvents(daily, dailySingles(sets, powerlifting));
+    // 108 × 1 @ RPE 8 implies 108 / 0.922 ≈ 117.1, an e1RM PR (but not a heavier single).
+    expect(events.map((e) => [e.date, e.type, e.kg, e.previousKg])).toEqual([
+      ["2026-11-01", "e1rm", 108 / 0.922, 110],
+      ["2026-12-18", "single", 120, 110],
+      ["2026-12-18", "e1rm", epley(125, 2), 108 / 0.922],
+    ]);
   });
 });

@@ -96,7 +96,7 @@ export default function Sync({ loaderData }: Route.ComponentProps) {
             .
           </p>
           <p>
-            <Link to="/">Continue</Link>
+            <Link to="/dashboard">Continue to dashboard</Link>
           </p>
           <SyncButton label="Sync everything again" disabled={submitting} />
         </section>

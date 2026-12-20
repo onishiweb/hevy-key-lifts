@@ -43,12 +43,15 @@ export async function loader({ request }: Route.LoaderArgs) {
   const userId = await requireUserId(request);
   const [user] = await db.select().from(users).where(eq(users.id, userId));
   if (!user) throw redirect("/");
-  if (user.onboardedAt) throw redirect("/");
+  // ?edit=1 reopens the form (e.g. "Add your bodyweight" on the dashboard).
+  const editing = new URL(request.url).searchParams.get("edit") === "1";
+  if (user.onboardedAt && !editing) throw redirect("/");
 
   return {
     unit: user.unitPref,
     sex: user.sex,
     prefill: await latestBodyweight(userId),
+    editing,
   };
 }
 
@@ -86,7 +89,7 @@ export async function action({ request }: Route.ActionArgs) {
     .select({ lastSyncedAt: syncState.lastSyncedAt })
     .from(syncState)
     .where(eq(syncState.userId, userId));
-  return redirect(state?.lastSyncedAt ? "/" : "/sync");
+  return redirect(state?.lastSyncedAt ? "/dashboard" : "/sync");
 }
 
 const toDisplay = (kg: number, unit: Unit) =>
@@ -112,10 +115,11 @@ export default function Onboarding({ loaderData, actionData }: Route.ComponentPr
 
   return (
     <main className={styles.main}>
-      <h1 className={styles.title}>Two quick things</h1>
+      <h1 className={styles.title}>{loaderData.editing ? "Your details" : "Two quick things"}</h1>
       <p className={styles.lede}>
-        These let Key Lifts work out your GL points. Your Hevy history is importing in the
-        background meanwhile.
+        {loaderData.editing
+          ? "Used to work out your GL points."
+          : "These let Key Lifts work out your GL points. Your Hevy history is importing in the background meanwhile."}
       </p>
 
       <Form method="post" className={styles.form} noValidate>

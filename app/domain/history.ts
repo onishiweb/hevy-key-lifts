@@ -149,3 +149,77 @@ export function bestSingles<L extends string>(
   }
   return best;
 }
+
+/** Heaviest competition single per lift per day (any RPE): the "actual" marks on the chart. */
+export function dailySingles<L extends string>(
+  sets: readonly LoggedSet[],
+  discipline: Discipline<L>,
+  overrides?: ReadonlyMap<string, MappingOverride<L>>,
+): BestSingle<L>[] {
+  const classification = new Map<string, ReturnType<typeof classifyExercise<L>>>();
+  const best = new Map<string, BestSingle<L>>();
+  for (const set of sets) {
+    if (set.reps !== 1 || set.weightKg === null || !(set.weightKg > 0)) continue;
+    if (set.setType === "warmup" || set.setType === "dropset") continue;
+    let c = classification.get(set.exerciseTemplateId);
+    if (!c) {
+      c = classifyExercise({ templateId: set.exerciseTemplateId, title: set.exerciseTitle }, discipline, overrides);
+      classification.set(set.exerciseTemplateId, c);
+    }
+    if (c.lift === null || c.kind !== "competition") continue;
+    const date = utcDay(set.performedAt);
+    const key = `${date}|${c.lift}`;
+    const current = best.get(key);
+    if (current && current.weightKg >= set.weightKg) continue;
+    best.set(key, {
+      lift: c.lift,
+      date,
+      weightKg: set.weightKg,
+      rpe: set.rpe,
+      exerciseTemplateId: set.exerciseTemplateId,
+      exerciseTitle: set.exerciseTitle,
+    });
+  }
+  return [...best.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export type PrEvent<L extends string> = {
+  date: string;
+  lift: L;
+  type: "e1rm" | "single";
+  kg: number;
+  /** Previous best in the same series, or null for the first ever. */
+  previousKg: number | null;
+};
+
+/**
+ * Chronological PR events: a competition e1RM above every earlier day, or a
+ * single heavier than every earlier single. The first entry in each series
+ * is not a PR (there was nothing to beat).
+ */
+export function prEvents<L extends string>(
+  daily: readonly DailyBest<L>[],
+  singles: readonly BestSingle<L>[],
+): PrEvent<L>[] {
+  const events: PrEvent<L>[] = [];
+  const topE1rm = new Map<L, number>();
+  for (const r of daily) {
+    if (r.kind !== "competition") continue;
+    const prev = topE1rm.get(r.lift);
+    if (prev === undefined) topE1rm.set(r.lift, r.e1rmKg);
+    else if (r.e1rmKg > prev) {
+      events.push({ date: r.date, lift: r.lift, type: "e1rm", kg: r.e1rmKg, previousKg: prev });
+      topE1rm.set(r.lift, r.e1rmKg);
+    }
+  }
+  const topSingle = new Map<L, number>();
+  for (const s of singles) {
+    const prev = topSingle.get(s.lift);
+    if (prev === undefined) topSingle.set(s.lift, s.weightKg);
+    else if (s.weightKg > prev) {
+      events.push({ date: s.date, lift: s.lift, type: "single", kg: s.weightKg, previousKg: prev });
+      topSingle.set(s.lift, s.weightKg);
+    }
+  }
+  return events.sort((a, b) => a.date.localeCompare(b.date) || (a.type === b.type ? 0 : a.type === "single" ? -1 : 1));
+}

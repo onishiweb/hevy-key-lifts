@@ -1,0 +1,137 @@
+.wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--text);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.legendNote {
+  color: var(--text-muted);
+}
+
+.plot {
+  position: relative;
+}
+
+.plot svg {
+  display: block;
+  overflow: visible;
+}
+
+.tick {
+  font-size: 12px;
+  fill: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.endLabel {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--text);
+}
+
+.hit {
+  cursor: crosshair;
+  outline: none;
+}
+
+.hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tooltip {
+  position: absolute;
+  pointer-events: none;
+  min-width: 180px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.08);
+  font-size: 0.8125rem;
+}
+
+.tooltipDate {
+  margin-bottom: var(--space-1);
+  color: var(--text-muted);
+}
+
+.tooltipRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.tooltipRow strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.tooltipName {
+  color: var(--text-muted);
+}
+
+.empty {
+  padding: var(--space-8) 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.table {
+  margin-top: var(--space-3);
+  font-size: 0.875rem;
+}
+
+.table summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.tableScroll {
+  max-height: 320px;
+  overflow: auto;
+  margin-top: var(--space-2);
+}
+
+.table table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table caption {
+  text-align: left;
+  color: var(--text-muted);
+  padding-bottom: var(--space-2);
+}
+
+.table th,
+.table td {
+  padding: 2px var(--space-3);
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th[scope="row"],
+.table th[scope="col"]:first-child {
+  text-align: left;
+  font-weight: 400;
+}
