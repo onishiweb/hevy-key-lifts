@@ -8,7 +8,11 @@ export async function loader() {
     await db.select({ n: count() }).from(users);
     return Response.json({ ok: true, db: "ok" });
   } catch (error) {
-    console.error("healthz db check failed", error);
+    // Log as a string: Netlify's log viewer drops non-string console args.
+    const e = error as Error & { cause?: unknown };
+    console.error(
+      `healthz db check failed: ${e?.name}: ${e?.message} | cause: ${String(e?.cause)}`,
+    );
     return Response.json({ ok: false, db: "error" }, { status: 503 });
   }
 }
