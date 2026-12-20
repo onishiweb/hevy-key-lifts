@@ -8,4 +8,5 @@ export default [
   route("sync", "routes/sync.tsx"),
   route("healthz", "routes/healthz.ts"),
   route("dev/hevy", "routes/dev.hevy.ts"),
+  route("dev/lifts", "routes/dev.lifts.tsx"),
 ] satisfies RouteConfig;
