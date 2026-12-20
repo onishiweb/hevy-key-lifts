@@ -154,19 +154,19 @@ Every card carries the app name and URL, since cards are the main distribution c
 ## Schedule and acceptance criteria
 
 ### Week 1 — 20–27 Dec: Foundation
-- [ ] Scaffold RR7 + Netlify + Drizzle + Vitest; deploy an empty app.
-- [ ] `docs/hevy-api.md` complete; types generated.
-- [ ] OAuth connect/refresh/disconnect working against my account.
-- [ ] Background initial sync + sync progress page.
-- [ ] Classifier + e1RM + tests (≥ 90% coverage on `domain/`).
+- [x] Scaffold RR7 + Netlify + Drizzle + Vitest; deploy an empty app.
+- [x] `docs/hevy-api.md` complete; types generated.
+- [x] OAuth connect/refresh/disconnect working against my account.
+- [x] Background initial sync + sync progress page.
+- [x] Classifier + e1RM + tests (≥ 90% coverage on `domain/`).
 - **Done when:** my own e1RM history for S/B/D prints as a table that matches what I believe my numbers are.
 
 ### Week 2 — 28 Dec–3 Jan: Dashboard (minimum viable entry)
-- [ ] Onboarding (sex, equipment, units, bodyweight).
-- [ ] Dashboard: e1RM chart (estimated vs actual marked), total, GL.
-- [ ] Lift deep-dive with variations layer.
-- [ ] Blocks: auto-suggest + edit + comparison view.
-- [ ] Settings: exercise mapping overrides.
+- [x] Onboarding (sex, equipment, units, bodyweight).
+- [x] Dashboard: e1RM chart (estimated vs actual marked), total, GL.
+- [x] Lift deep-dive with variations layer.
+- [x] Blocks: auto-suggest + edit + comparison view.
+- [x] Settings: exercise mapping overrides.
 - **Done when:** submittable as-is.
 
 ### Week 3 — 4–10 Jan: Share + Meet

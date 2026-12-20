@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Form, Link } from "react-router";
+import { Link } from "react-router";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
 import { Logo } from "~/components/Logo";
 import { ipfGlPoints, LIFTS, type Lift } from "~/disciplines/powerlifting";
@@ -93,12 +93,7 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
         <nav className={styles.nav} aria-label="Account">
           <span className={styles.muted}>Synced {formatDate(d.lastSyncedAt.slice(0, 10))}</span>
           <Link to="/blocks">Blocks</Link>
-          <Link to="/sync">Sync</Link>
-          <Form method="post" action="/auth/disconnect">
-            <button type="submit" className={styles.linkButton}>
-              Disconnect
-            </button>
-          </Form>
+          <Link to="/settings">Settings</Link>
         </nav>
       </header>
 
@@ -241,14 +236,14 @@ function GlLine({
   if (blockedBy === "category") {
     return (
       <p className={styles.muted}>
-        GL points hidden. <Link to="/onboarding?edit=1">Set your category</Link> to see them.
+        GL points hidden. <Link to="/settings#profile">Set your category</Link> to see them.
       </p>
     );
   }
   if (blockedBy === "bodyweight") {
     return (
       <p className={styles.muted}>
-        GL points need a bodyweight. <Link to="/onboarding?edit=1">Add your bodyweight</Link>.
+        GL points need a bodyweight. <Link to="/settings#bodyweight">Add your bodyweight</Link>.
       </p>
     );
   }

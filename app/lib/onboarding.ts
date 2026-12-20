@@ -19,6 +19,25 @@ export type OnboardingErrors = Partial<Record<"unit" | "sex" | "bodyweight", str
 export const BODYWEIGHT_MIN_KG = 30;
 export const BODYWEIGHT_MAX_KG = 250;
 
+/**
+ * Parse a bodyweight input in the given unit. Empty → { kg: null }.
+ * Accepts a decimal comma; rejects implausible values with a unit hint.
+ */
+export function parseBodyweight(
+  raw: FormDataEntryValue | null,
+  unit: Unit,
+): { kg: number | null } | { error: string } {
+  const text = String(raw ?? "").trim().replace(",", ".");
+  if (text === "") return { kg: null };
+  const n = Number(text);
+  if (!Number.isFinite(n) || n <= 0) return { error: "Enter a number, e.g. 82.5." };
+  const kg = unit === "lb" ? lbToKg(n) : n;
+  if (kg < BODYWEIGHT_MIN_KG || kg > BODYWEIGHT_MAX_KG) {
+    return { error: `That doesn't look right. Enter your bodyweight in ${unit}.` };
+  }
+  return { kg: Math.round(kg * 100) / 100 };
+}
+
 export function parseOnboardingForm(
   form: FormData,
 ): { ok: true; values: OnboardingValues } | { ok: false; errors: OnboardingErrors } {
@@ -32,24 +51,10 @@ export function parseOnboardingForm(
   if (sexRaw === "m" || sexRaw === "f") sex = sexRaw;
   else if (sexRaw !== "unspecified") errors.sex = "Choose an option.";
 
-  const bwRaw = String(form.get("bodyweight") ?? "").trim().replace(",", ".");
   let bodyweightKg: number | null = null;
-  if (bwRaw !== "") {
-    const n = Number(bwRaw);
-    if (!Number.isFinite(n) || n <= 0) {
-      errors.bodyweight = "Enter a number, e.g. 82.5.";
-    } else {
-      const kg = unit === "lb" ? lbToKg(n) : n;
-      if (kg < BODYWEIGHT_MIN_KG || kg > BODYWEIGHT_MAX_KG) {
-        errors.bodyweight =
-          unit === "lb"
-            ? "That doesn't look right. Enter your bodyweight in lb."
-            : "That doesn't look right. Enter your bodyweight in kg.";
-      } else {
-        bodyweightKg = Math.round(kg * 100) / 100;
-      }
-    }
-  }
+  const bw = parseBodyweight(form.get("bodyweight"), unit === "lb" ? "lb" : "kg");
+  if ("error" in bw) errors.bodyweight = bw.error;
+  else bodyweightKg = bw.kg;
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 

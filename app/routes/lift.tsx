@@ -171,7 +171,7 @@ export default function LiftPage({ loaderData: d }: Route.ComponentProps) {
         {d.variations.length === 0 ? (
           <p className={styles.empty}>
             No {meta.label.toLowerCase()} variations found. Custom exercises are matched by name (pause, pin, tempo,
-            deficit…); exercise mapping in Settings is coming.
+            deficit…). <Link to="/settings#mapping">Map exercises in Settings</Link>.
           </p>
         ) : (
           <>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lbToKg } from "~/domain/units";
-import { parseOnboardingForm } from "./onboarding";
+import { parseBodyweight, parseOnboardingForm } from "./onboarding";
 
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -60,5 +60,15 @@ describe("parseOnboardingForm", () => {
       ok: false,
       errors: { bodyweight: "That doesn't look right. Enter your bodyweight in lb." },
     });
+  });
+});
+
+describe("parseBodyweight", () => {
+  it("parses, converts and validates on its own", () => {
+    expect(parseBodyweight("93,4", "kg")).toEqual({ kg: 93.4 });
+    expect(parseBodyweight(" ", "kg")).toEqual({ kg: null });
+    expect(parseBodyweight(null, "kg")).toEqual({ kg: null });
+    expect(parseBodyweight("x", "lb")).toEqual({ error: "Enter a number, e.g. 82.5." });
+    expect(parseBodyweight("40", "lb")).toEqual({ error: "That doesn't look right. Enter your bodyweight in lb." });
   });
 });
