@@ -155,7 +155,7 @@ These are ids from the stock catalogue. They're assumed to be global across acco
 | Squat | `CE1054CE` | Pause Squat (Barbell) |
 | Squat | `38FC1AB9` | Box Squat (Barbell) |
 | Squat | `5046D0A9` | Front Squat |
-| Squat | `1283BBA6` | Full Squat (needs a decision: competition or variation?) |
+| Squat | `1283BBA6` | Full Squat: the same movement as Squat (Barbell). **Decided:** it defaults to a variation, and the user can map it to competition in Settings. |
 | Squat | `40C6A9FC` | Zercher Squat |
 | Squat | `6622E5A0` | Sumo Squat (Barbell) |
 | Bench | `35B51B87` | Bench Press - Close Grip (Barbell) |
@@ -166,9 +166,8 @@ These are ids from the stock catalogue. They're assumed to be global across acco
 | Deadlift | `2B4B7310` | Romanian Deadlift (Barbell) |
 | Deadlift | `2A48E443` | Straight Leg Deadlift |
 | Deadlift | `B923B230` | Deadlift (Trap bar). Equipment is `barbell`, but it's a variation. |
-| Deadlift | `4180C405` | Good Morning (Barbell) (needs a decision: variation or ignore?) |
 
-**Not variations, despite the name.** These should be ignored by default: Goblet Squat, Bulgarian Split Squat, Split Squat, Hack Squat (both), Pendulum Squat, Belt Squat, Pistol and Assisted Pistol Squat, Jump Squat, Sissy Squat, Overhead Squat, Squat Row, Landmine Squat and Press, Lateral Squat, all Squat/Bench/Deadlift variants on dumbbell, machine, Smith machine, cable, band or suspension, Deadlift High Pull, and single-leg RDLs.
+**Not variations, despite the name.** These should be ignored by default: Good Morning (Barbell) `4180C405` (**decided:** not a deadlift variation), Goblet Squat, Bulgarian Split Squat, Split Squat, Hack Squat (both), Pendulum Squat, Belt Squat, Pistol and Assisted Pistol Squat, Jump Squat, Sissy Squat, Overhead Squat, Squat Row, Landmine Squat and Press, Lateral Squat, all Squat/Bench/Deadlift variants on dumbbell, machine, Smith machine, cable, band or suspension, Deadlift High Pull, and single-leg RDLs.
 
 No stock template exists for pause bench, pause deadlift, Spoto, pin or Larsen presses, deficit or block pulls, or SSB squats. **Those come in as custom exercises**, so the name fallback in the classifier is essential.
 
@@ -184,6 +183,6 @@ No stock template exists for pause bench, pause deadlift, Spoto, pin or Larsen p
 6. **The units value is `"lbs"`, not `"lb"`.** Map it at the edge. Hevy's unit setting *is* exposed, so PLAN's priority (1) works.
 7. **Dropsets** (1% of sets). PLAN only excludes warmups from e1RM. Dropsets rarely set a max, but should be excluded from "top set" and hard-set counts to be safe.
 8. **Sync cost.** With 10 workouts per request, the test account's 598 workouts took 60 requests (~31 s paced). The 1,000/5 min limit is **per IP and shared across all users** on Netlify's egress, so the initial sync must be throttled and resumable (cursor = page) to cope with several beta users syncing at once.
-9. **Two "barbell squat" stock templates.** `Squat (Barbell)` and `Full Squat` both exist. Decide whether Full Squat counts as competition (recommendation: variation, with a user override).
+9. **Two "barbell squat" stock templates.** `Squat (Barbell)` and `Full Squat` are the same movement. **Decided:** Full Squat defaults to a variation, and a Settings mapping can promote it to competition.
 10. **App review.** Other users can't connect until Hevy approves the app. Submit the review early in week 2 so the week 3 beta isn't blocked.
 11. **Stack (already handled).** The project uses Netlify Database (`@netlify/database`) instead of the legacy Neon extension, React Router v8 and Drizzle 1.0 RC.
