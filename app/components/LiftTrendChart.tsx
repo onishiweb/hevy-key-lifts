@@ -7,6 +7,7 @@ import { LinePath } from "@visx/shape";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Basis } from "~/lib/basis";
 import { formatDate, formatWeight, toUnit, type Unit } from "~/lib/format";
+import { useFirstPlay } from "~/lib/use-first-play";
 import styles from "./LiftTrendChart.module.css";
 
 export type ChartLift = {
@@ -148,7 +149,21 @@ export function LiftTrendChart({ lifts, basis = "estimated", series, singles, un
     setTooltipWidth(tooltipRef.current?.offsetWidth ?? 0);
   }, [active, width]);
 
-  if (stops.length === 0) {
+  // Intro: on a full page load the lines draw left to right, once the plot is
+  // scrolled into view (the chart usually starts below the fold on phones).
+  const svgRef = useRef<SVGSVGElement>(null);
+  const firstPlay = useFirstPlay("chart");
+  const [intro, setIntro] = useState<"waiting" | "playing" | "done">(firstPlay ? "waiting" : "done");
+  const isEmpty = stops.length === 0;
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || intro !== "waiting") return;
+    const io = new IntersectionObserver(([entry]) => entry?.isIntersecting && setIntro("playing"), { threshold: 0.4 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [intro, isEmpty]);
+
+  if (isEmpty) {
     return (
       <p className={styles.empty}>
         {actual
@@ -265,6 +280,10 @@ export function LiftTrendChart({ lifts, basis = "estimated", series, singles, un
           )}
         </div>
         <svg
+          ref={svgRef}
+          className={intro === "done" ? undefined : styles[intro]}
+          // The wipe and the label fade finish together, so the first end event means both are over.
+          onAnimationEnd={() => setIntro("done")}
           width={width}
           height={HEIGHT}
           role="img"
@@ -272,7 +291,7 @@ export function LiftTrendChart({ lifts, basis = "estimated", series, singles, un
         >
           <defs>
             <clipPath id={clipId}>
-              <rect x={-6} y={-6} width={innerW + 12} height={innerH + 12} />
+              <rect className={styles.reveal} x={-6} y={-6} width={innerW + 12} height={innerH + 12} />
             </clipPath>
           </defs>
           <Group left={MARGIN.left} top={MARGIN.top}>
