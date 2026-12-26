@@ -17,9 +17,8 @@ export function loader({ request }: Route.LoaderArgs) {
 }
 
 export const links: Route.LinksFunction = () => [
-  { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
-  { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
-  { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+  // No logo yet: an empty icon stops browsers requesting /favicon.ico.
+  { rel: "icon", href: "data:," },
   { rel: "manifest", href: "/site.webmanifest" },
 ];
 

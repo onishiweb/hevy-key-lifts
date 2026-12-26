@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { formatDate } from "~/lib/format";
 import type { SyncStatus } from "~/lib/sync-status";
-import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 import styles from "./AppNav.module.css";
 
@@ -55,8 +54,7 @@ export function AppNav({ status }: { status: SyncStatus }) {
     <header className={styles.bar}>
       <div className={styles.inner}>
         <Link to="/dashboard" className={styles.brand}>
-          <Logo height={24} />
-          <span>Key Lifts</span>
+          Key Lifts
         </Link>
 
         <nav className={styles.nav} aria-label="Main" ref={navRef}>
