@@ -19,9 +19,6 @@
 
 .brand {
   grid-area: brand;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
   font-weight: 700;
   color: var(--text);
   text-decoration: none;
@@ -171,15 +168,5 @@
 
   .nav::-webkit-scrollbar {
     display: none;
-  }
-}
-
-@media (max-width: 24rem) {
-  .brand span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 }

@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { data, Form, redirect } from "react-router";
 import { db } from "~/db/client.server";
 import { syncState, users } from "~/db/schema";
-import { Logo } from "~/components/Logo";
 import { ThemeToggle } from "~/components/ThemeToggle";
 import { destroySession, getSession } from "~/lib/session.server";
 import type { Route } from "./+types/home";
@@ -43,10 +42,7 @@ export default function Home() {
       <div className={styles.topbar}>
         <ThemeToggle />
       </div>
-      <h1 className={styles.title}>
-        <Logo height={56} className={styles.logo} />
-        Key Lifts
-      </h1>
+      <h1 className={styles.title}>Key Lifts</h1>
       <p className={styles.lede}>
         Your squat, bench and deadlift from Hevy, as estimated maxes, totals
         and GL points over time.
