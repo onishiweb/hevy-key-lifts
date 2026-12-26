@@ -5,6 +5,7 @@ import { Group } from "@visx/group";
 import { scaleLinear, scaleUtc } from "@visx/scale";
 import { LinePath } from "@visx/shape";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Basis } from "~/lib/basis";
 import { formatDate, formatWeight, toUnit, type Unit } from "~/lib/format";
 import styles from "./LiftTrendChart.module.css";
 
@@ -17,7 +18,7 @@ export type ChartLift = {
 };
 export type ChartSeriesPoint = {
   date: string;
-  e1rmKg: number;
+  kg: number;
   breakBefore: boolean;
   daysSincePrevious: number | null;
 };
@@ -25,7 +26,9 @@ export type ChartSingle = { date: string; lift: string; weightKg: number; rpe: n
 
 type Props = {
   lifts: readonly ChartLift[];
-  /** Per lift: rolling-window best e1RM on each day that lift was trained (kg). */
+  /** What the lines show: rolling best e1RM, or best single to date. Changes wording and whether values go stale. */
+  basis?: Basis;
+  /** Per lift: the line's value on each day it has one (kg). */
   series: Readonly<Record<string, readonly ChartSeriesPoint[]>>;
   /** Heaviest actual single per lift per day (kg). */
   singles: readonly ChartSingle[];
@@ -75,22 +78,22 @@ type LiftStatus =
   | { kind: "carried"; kg: number; since: string }
   | { kind: "stale"; kg: number; since: string; weeks: number };
 
-/** What a lift's line means on a given date (step semantics, honest about breaks). */
-function statusAt(points: readonly ChartSeriesPoint[], date: string, windowDays: number): LiftStatus {
+/** What a lift's line means on a given date (step semantics, honest about breaks). Null window: values never go stale. */
+function statusAt(points: readonly ChartSeriesPoint[], date: string, windowDays: number | null): LiftStatus {
   let last: ChartSeriesPoint | null = null;
   for (const p of points) {
     if (p.date > date) break;
     last = p;
   }
   if (!last) return { kind: "none" };
-  if (last.date === date) return { kind: "session", kg: last.e1rmKg };
+  if (last.date === date) return { kind: "session", kg: last.kg };
   const days = Math.round((toTime(date) - toTime(last.date)) / DAY_MS);
-  return days > windowDays
-    ? { kind: "stale", kg: last.e1rmKg, since: last.date, weeks: Math.floor(days / 7) }
-    : { kind: "carried", kg: last.e1rmKg, since: last.date };
+  return windowDays !== null && days > windowDays
+    ? { kind: "stale", kg: last.kg, since: last.date, weeks: Math.floor(days / 7) }
+    : { kind: "carried", kg: last.kg, since: last.date };
 }
 
-export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from, height: HEIGHT = 300, compact = false }: Props) {
+export function LiftTrendChart({ lifts, basis = "estimated", series, singles, unit, windowDays, from, height: HEIGHT = 300, compact = false }: Props) {
   const MARGIN = compact ? COMPACT_MARGIN : FULL_MARGIN;
   const [wrapRef, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
@@ -98,6 +101,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
   const innerW = Math.max(0, width - MARGIN.left - MARGIN.right);
   const innerH = HEIGHT - MARGIN.top - MARGIN.bottom;
   const windowLabel = `${windowDays / 7} weeks`;
+  const actual = basis === "actual";
 
   const allDates = useMemo(() => {
     const set = new Set<string>();
@@ -117,8 +121,8 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
       const pts = series[l.id] ?? [];
       // Points in range, plus the one carried in from before the range start.
       const before = pts.filter((p) => p.date < start).at(-1);
-      for (const p of pts) if (p.date >= start) values.push(p.e1rmKg);
-      if (before && pts.some((p) => p.date >= start && !p.breakBefore)) values.push(before.e1rmKg);
+      for (const p of pts) if (p.date >= start) values.push(p.kg);
+      if (before && pts.some((p) => p.date >= start && !p.breakBefore)) values.push(before.kg);
     }
     for (const s of singles) if (s.date >= start) values.push(s.weightKg);
     const shown = values.map((kg) => toUnit(kg, unit));
@@ -145,7 +149,13 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
   }, [active, width]);
 
   if (stops.length === 0) {
-    return <p className={styles.empty}>No competition squat, bench or deadlift sets in this range.</p>;
+    return (
+      <p className={styles.empty}>
+        {actual
+          ? "No competition singles in this range. Try a longer range, or switch to estimated."
+          : "No competition squat, bench or deadlift sets in this range."}
+      </p>
+    );
   }
 
   const px = (p: { date: string }) => x(toTime(p.date));
@@ -156,7 +166,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
   const ends = lifts
     .map((l) => {
       const last = (series[l.id] ?? []).filter((p) => p.date >= start).at(-1);
-      return last ? { lift: l, y: py(last.e1rmKg), kg: last.e1rmKg } : null;
+      return last ? { lift: l, y: py(last.kg), kg: last.kg } : null;
     })
     .filter((e) => e !== null);
   const sortedYs = ends.map((e) => e.y).sort((a, b) => a - b);
@@ -203,7 +213,9 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
             No sets for {windowLabel}+
           </li>
         )}
-        <li className={styles.legendNote}>Lines: best e1RM over the previous {windowLabel} (estimated)</li>
+        <li className={styles.legendNote}>
+          {actual ? "Lines: heaviest single to date (actual)" : `Lines: best e1RM over the previous ${windowLabel} (estimated)`}
+        </li>
       </ul>
       )}
 
@@ -220,7 +232,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
             >
               <span className={styles.tooltipDate}>{formatDate(activeDate)}</span>
               {lifts.map((l) => {
-                const st = statusAt(series[l.id] ?? [], activeDate, windowDays);
+                const st = statusAt(series[l.id] ?? [], activeDate, actual ? null : windowDays);
                 const single = singlesByDate.get(activeDate)?.find((s) => s.lift === l.id);
                 return (
                   <div key={l.id} className={styles.tooltipRow}>
@@ -256,7 +268,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
           width={width}
           height={HEIGHT}
           role="img"
-          aria-label={`Estimated one-rep max over time for ${lifts.map((l) => l.label).join(", ")}, in ${unit}. A data table follows.`}
+          aria-label={`${actual ? "Heaviest single to date" : "Estimated one-rep max over time"} for ${lifts.map((l) => l.label).join(", ")}, in ${unit}. A data table follows.`}
         >
           <defs>
             <clipPath id={clipId}>
@@ -279,9 +291,9 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
                         <line
                           key={`gap-${p.date}`}
                           x1={px(pts[i - 1]!)}
-                          y1={py(pts[i - 1]!.e1rmKg)}
+                          y1={py(pts[i - 1]!.kg)}
                           x2={px(p)}
-                          y2={py(p.e1rmKg)}
+                          y2={py(p.kg)}
                           stroke={l.color}
                           strokeOpacity={0.55}
                           strokeWidth={1.5}
@@ -296,7 +308,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
                         <circle
                           key={run[0]!.date}
                           cx={px(run[0]!)}
-                          cy={py(run[0]!.e1rmKg)}
+                          cy={py(run[0]!.kg)}
                           r={4}
                           fill={l.color}
                           stroke="var(--surface)"
@@ -307,7 +319,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
                         key={run[0]!.date}
                         data={run}
                         x={px}
-                        y={(p) => py(p.e1rmKg)}
+                        y={(p) => py(p.kg)}
                         curve={curveStepAfter}
                         stroke={l.color}
                         strokeWidth={l.reference ? 1.5 : 2}
@@ -398,8 +410,9 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
         <div className={styles.tableScroll}>
           <table>
             <caption>
-              Best estimated 1RM over the previous {windowLabel}, on each day the lift was trained ({unit}). Actual
-              singles in brackets.
+              {actual
+                ? `Heaviest single to date, on each day a single was lifted (${unit}). That day's single in brackets.`
+                : `Best estimated 1RM over the previous ${windowLabel}, on each day the lift was trained (${unit}). Actual singles in brackets.`}
             </caption>
             <thead>
               <tr>
@@ -421,7 +434,7 @@ export function LiftTrendChart({ lifts, series, singles, unit, windowDays, from,
                     const single = singlesByDate.get(date)?.find((s) => s.lift === l.id);
                     return (
                       <td key={l.id}>
-                        {p ? formatWeight(p.e1rmKg, unit, { suffix: false }) : ""}
+                        {p ? formatWeight(p.kg, unit, { suffix: false }) : ""}
                         {single && ` (${formatWeight(single.weightKg, unit, { suffix: false })})`}
                       </td>
                     );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { DailyBest } from "./history";
-import { currentBests, liftSeries, maxAsOf, nearestBodyweight, rollingSeries, SINGLE_RESET_SHARE, totalOf, variationSummaries } from "./totals";
+import type { BestSingle, DailyBest } from "./history";
+import { bestSingleSeries, currentBests, liftSeries, maxAsOf, nearestBodyweight, rollingSeries, SINGLE_RESET_SHARE, totalOf, variationSummaries } from "./totals";
 
 type L = "squat" | "bench" | "deadlift";
 const LIFTS = ["squat", "bench", "deadlift"] as const;
@@ -79,22 +79,22 @@ describe("liftSeries", () => {
   const series = liftSeries(rows, LIFTS);
 
   it("samples each lift only on its own sessions (no dip on other lifts' days)", () => {
-    expect(series.squat.map((p) => [p.date, p.e1rmKg])).toEqual([
+    expect(series.squat.map((p) => [p.date, p.kg])).toEqual([
       ["2026-10-20", 113.3],
       ["2026-10-25", 113.3], // rolling best still includes 20 Oct
       ["2026-12-18", 120],
     ]);
-    expect(series.squat[1]!.sessionE1rmKg).toBe(107.9);
+    expect(series.squat[1]!.sessionKg).toBe(107.9);
   });
 
   it("marks breaks longer than the window, and drops expired sets", () => {
-    expect(series.bench.map((p) => [p.date, p.e1rmKg, p.breakBefore, p.daysSincePrevious])).toEqual([
+    expect(series.bench.map((p) => [p.date, p.kg, p.breakBefore, p.daysSincePrevious])).toEqual([
       ["2026-08-26", 76, false, null],
       ["2026-10-26", 77.1, true, 61],
       ["2026-12-16", 90, false, 51],
     ]);
     // 18 Dec squat: 20 Oct and 25 Oct are both > 8 weeks back, so only 120 counts
-    expect(series.squat[2]).toMatchObject({ e1rmKg: 120, breakBefore: false, daysSincePrevious: 54 });
+    expect(series.squat[2]).toMatchObject({ kg: 120, breakBefore: false, daysSincePrevious: 54 });
   });
 
   it("ends each line at the lift's last session", () => {
@@ -103,6 +103,26 @@ describe("liftSeries", () => {
   });
 
   it("returns empty series for untrained lifts", () => {
+    expect(series.deadlift).toEqual([]);
+  });
+});
+
+describe("bestSingleSeries", () => {
+  const single = (date: string, lift: L, weightKg: number): BestSingle<L> => ({
+    date, lift, weightKg, rpe: null, exerciseTemplateId: "X", exerciseTitle: "X",
+  });
+
+  it("carries the heaviest single to date, never dropping or breaking after a long gap", () => {
+    const series = bestSingleSeries(
+      [single("2026-12-01", "squat", 120), single("2026-01-01", "squat", 130), single("2026-12-10", "squat", 135), single("2026-12-05", "bench", 90)],
+      LIFTS,
+    );
+    expect(series.squat.map((p) => [p.date, p.kg, p.sessionKg, p.breakBefore, p.daysSincePrevious])).toEqual([
+      ["2026-01-01", 130, 130, false, null],
+      ["2026-12-01", 130, 120, false, 334],
+      ["2026-12-10", 135, 135, false, 9],
+    ]);
+    expect(series.bench.map((p) => p.kg)).toEqual([90]);
     expect(series.deadlift).toEqual([]);
   });
 });
@@ -141,7 +161,7 @@ describe("variationSummaries", () => {
       recentBestKg: 104,
     });
     expect(pause!.ofCompetition).toBeCloseTo(104 / 120, 6);
-    expect(pause!.series.map((p) => [p.date, p.e1rmKg, p.breakBefore])).toEqual([
+    expect(pause!.series.map((p) => [p.date, p.kg, p.breakBefore])).toEqual([
       ["2026-06-01", 110, false],
       ["2026-11-30", 100, true],
       ["2026-12-10", 104, false],
@@ -160,7 +180,7 @@ describe("heavy singles override older estimates", () => {
   const deadlift = [row("2026-10-20", "deadlift", 136), row("2026-12-14", "deadlift", 130, "competition", 130)];
 
   it("ends the line on the single instead of floating above it", () => {
-    expect(liftSeries(deadlift, LIFTS).deadlift.map((p) => [p.date, p.e1rmKg])).toEqual([
+    expect(liftSeries(deadlift, LIFTS).deadlift.map((p) => [p.date, p.kg])).toEqual([
       ["2026-10-20", 136],
       ["2026-12-14", 130],
     ]);
@@ -175,7 +195,7 @@ describe("heavy singles override older estimates", () => {
   it("ignores light technique singles", () => {
     const light = [row("2026-10-20", "deadlift", 136), row("2026-11-10", "deadlift", 110, "competition", 100)];
     expect(100 / 136).toBeLessThan(SINGLE_RESET_SHARE);
-    expect(liftSeries(light, LIFTS).deadlift.at(-1)!.e1rmKg).toBe(136);
+    expect(liftSeries(light, LIFTS).deadlift.at(-1)!.kg).toBe(136);
   });
 
   it("keeps later and same-day sets after the single", () => {
@@ -184,7 +204,7 @@ describe("heavy singles override older estimates", () => {
       row("2026-11-01", "squat", 118, "competition", 115), // 115 ≥ 90% of 125: reset; same-day best is 118
       row("2026-11-08", "squat", 121),
     ];
-    expect(liftSeries(rows, LIFTS).squat.map((p) => p.e1rmKg)).toEqual([125, 118, 121]);
+    expect(liftSeries(rows, LIFTS).squat.map((p) => p.kg)).toEqual([125, 118, 121]);
     expect(currentBests(rows, "2026-11-10").squat?.e1rmKg).toBe(121);
   });
 

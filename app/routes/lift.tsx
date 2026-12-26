@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { data, Link } from "react-router";
+import { BasisToggle, useBasis } from "~/components/BasisToggle";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
 import { LIFTS, type Lift } from "~/disciplines/powerlifting";
 import type { DailyBest } from "~/domain/history";
-import { currentBests, DEFAULT_WINDOW_DAYS, liftSeries, variationSummaries } from "~/domain/totals";
+import { bestSingleSeries, currentBests, DEFAULT_WINDOW_DAYS, liftSeries, variationSummaries } from "~/domain/totals";
+import { basisFromCookie } from "~/lib/basis";
 import { formatDate, formatSet, formatWeight } from "~/lib/format";
 import { loadLiftData } from "~/lib/lift-data.server";
 import { requireUserId } from "~/lib/session.server";
@@ -41,13 +43,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
   return {
     lift,
+    basis: basisFromCookie(request.headers.get("Cookie")),
     unit: user.unitPref,
     windowDays: DEFAULT_WINDOW_DAYS,
     current,
     bestEver,
     bestSingle,
     sessionsInWindow: competition.filter((r) => r.date > windowStart).length,
-    series: liftSeries(daily, [lift])[lift],
+    series: { estimated: liftSeries(daily, [lift])[lift], actual: bestSingleSeries(liftSingles, [lift])[lift] },
     singles: liftSingles.map((s) => ({ date: s.date, lift: "competition", weightKg: s.weightKg, rpe: s.rpe })),
     variations: variationSummaries(daily, lift, today, current?.e1rmKg ?? null),
     recentSessions: competition.slice(-12).reverse(),
@@ -66,6 +69,8 @@ const pct = (r: number) => `${Math.round(r * 100)}%`;
 export default function LiftPage({ loaderData: d }: Route.ComponentProps) {
   const meta = LIFT_META[d.lift];
   const windowLabel = `${d.windowDays / 7} weeks`;
+  const [basis, setBasis] = useBasis(d.basis);
+  const actual = basis === "actual";
   const [range, setRange] = useState<(typeof RANGES)[number]["id"]>("1y");
   const from = useMemo(() => {
     const days = RANGES.find((r) => r.id === range)?.days ?? null;
@@ -77,6 +82,29 @@ export default function LiftPage({ loaderData: d }: Route.ComponentProps) {
   const inRange = d.variations.filter((v) => from === null || v.lastDate >= from);
   const outOfRange = d.variations.filter((v) => from !== null && v.lastDate < from);
 
+  const maxStat = (
+    <div key="max" className={styles.stat}>
+      <dt>Current max <span className={styles.muted}>· last {windowLabel}</span></dt>
+      <dd className={styles.figure}>{d.current ? formatWeight(d.current.e1rmKg, d.unit) : "—"}</dd>
+      <dd className={styles.muted}>
+        {d.current
+          ? `${d.current.method === "actual" ? "Actual single" : `Est. from ${formatSet(d.current, d.unit)}`} · ${formatDate(d.current.date)}`
+          : `No ${meta.label.toLowerCase()} in the last ${windowLabel}`}
+      </dd>
+    </div>
+  );
+  const singleStat = (
+    <div key="single" className={styles.stat}>
+      <dt>Best single</dt>
+      <dd className={styles.figure}>{d.bestSingle ? formatWeight(d.bestSingle.weightKg, d.unit) : "—"}</dd>
+      <dd className={styles.muted}>
+        {d.bestSingle
+          ? `${formatDate(d.bestSingle.date)}${d.bestSingle.rpe !== null ? ` · RPE ${d.bestSingle.rpe}` : ""}`
+          : "No singles logged"}
+      </dd>
+    </div>
+  );
+
   return (
     <main className={styles.main}>
       <h1 className={styles.title}>
@@ -87,24 +115,7 @@ export default function LiftPage({ loaderData: d }: Route.ComponentProps) {
       </h1>
 
       <dl className={styles.stats}>
-        <div className={styles.stat}>
-          <dt>Current max <span className={styles.muted}>· last {windowLabel}</span></dt>
-          <dd className={styles.figure}>{d.current ? formatWeight(d.current.e1rmKg, d.unit) : "—"}</dd>
-          <dd className={styles.muted}>
-            {d.current
-              ? `${d.current.method === "actual" ? "Actual single" : `Est. from ${formatSet(d.current, d.unit)}`} · ${formatDate(d.current.date)}`
-              : `No ${meta.label.toLowerCase()} in the last ${windowLabel}`}
-          </dd>
-        </div>
-        <div className={styles.stat}>
-          <dt>Best single</dt>
-          <dd className={styles.figure}>{d.bestSingle ? formatWeight(d.bestSingle.weightKg, d.unit) : "—"}</dd>
-          <dd className={styles.muted}>
-            {d.bestSingle
-              ? `${formatDate(d.bestSingle.date)}${d.bestSingle.rpe !== null ? ` · RPE ${d.bestSingle.rpe}` : ""}`
-              : "No singles logged"}
-          </dd>
-        </div>
+        {actual ? [singleStat, maxStat] : [maxStat, singleStat]}
         <div className={styles.stat}>
           <dt>Best e1RM <span className={styles.muted}>· all time</span></dt>
           <dd className={styles.figure}>{d.bestEver ? formatWeight(d.bestEver.e1rmKg, d.unit) : "—"}</dd>
@@ -136,13 +147,15 @@ export default function LiftPage({ loaderData: d }: Route.ComponentProps) {
             </button>
           ))}
         </div>
+        <BasisToggle basis={basis} onChange={setBasis} />
       </div>
 
       <section className={styles.card} aria-labelledby="comp-heading">
-        <h2 id="comp-heading" className={styles.sectionTitle}>Competition {meta.label.toLowerCase()}: estimated 1RM</h2>
+        <h2 id="comp-heading" className={styles.sectionTitle}>Competition {meta.label.toLowerCase()}: {actual ? "best single" : "estimated 1RM"}</h2>
         <LiftTrendChart
           lifts={[competitionLine]}
-          series={{ competition: d.series }}
+          basis={basis}
+          series={{ competition: d.series[basis] }}
           singles={d.singles}
           unit={d.unit}
           windowDays={d.windowDays}
@@ -155,7 +168,7 @@ export default function LiftPage({ loaderData: d }: Route.ComponentProps) {
         <p className={styles.muted}>
           Each variation against your competition {meta.label.toLowerCase()} (grey). Variations never count towards
           your competition max or total. “Of comp” compares each variation's best in the last {windowLabel} with your
-          current max.
+          current max.{actual && " These charts always use estimates, because variations are rarely done as singles."}
         </p>
 
         {d.variations.length === 0 ? (
@@ -208,7 +221,7 @@ export default function LiftPage({ loaderData: d }: Route.ComponentProps) {
                       { id: "competition", label: "Competition", color: "var(--chart-axis)", reference: true },
                       { id: v.exerciseTemplateId, label: v.exerciseTitle, color: meta.color },
                     ]}
-                    series={{ competition: d.series, [v.exerciseTemplateId]: v.series }}
+                    series={{ competition: d.series.estimated, [v.exerciseTemplateId]: v.series }}
                     singles={[]}
                     unit={d.unit}
                     windowDays={d.windowDays}

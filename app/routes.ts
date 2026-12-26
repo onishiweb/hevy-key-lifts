@@ -15,6 +15,7 @@ export default [
   ]),
   route("onboarding", "routes/onboarding.tsx"),
   route("theme", "routes/theme.ts"),
+  route("basis", "routes/basis.ts"),
   route("healthz", "routes/healthz.ts"),
   route("dev/hevy", "routes/dev.hevy.ts"),
   route("dev/lifts", "routes/dev.lifts.tsx"),
