@@ -1,4 +1,4 @@
-import type { DailyBest } from "./history";
+import type { BestSingle, DailyBest } from "./history";
 
 /** PLAN: "Total = best recent e1RM per lift. Default rolling window: 8 weeks." */
 export const DEFAULT_WINDOW_DAYS = 56;
@@ -99,10 +99,10 @@ export function nearestBodyweight(
 export type LiftSeriesPoint = {
   /** A day this lift was trained (competition sets). */
   date: string;
-  /** Current max as of this session (same rule as the totals). */
-  e1rmKg: number;
-  /** This session's own best e1RM (may be below the current max). */
-  sessionE1rmKg: number;
+  /** The line's value: current max as of this session (estimated), or best single to date (actual). */
+  kg: number;
+  /** This session's own best (may be below `kg`). */
+  sessionKg: number;
   /**
    * More than one window has passed since the previous session of this lift,
    * so the line can't honestly continue: the chart bridges it as a break.
@@ -128,8 +128,8 @@ export function rollingSeries(sessionsIn: readonly Session[], windowDays = DEFAU
     const gap = prev ? s.day - prev.day : null;
     return {
       date: s.date,
-      e1rmKg: bestAsOf(sessions, s.day, windowDays)!.e1rm,
-      sessionE1rmKg: s.e1rm,
+      kg: bestAsOf(sessions, s.day, windowDays)!.e1rm,
+      sessionKg: s.e1rm,
       breakBefore: gap !== null && gap > windowDays,
       daysSincePrevious: gap,
     };
@@ -152,6 +152,34 @@ export function liftSeries<L extends string>(
       .filter((r) => r.kind === "competition" && r.lift === lift)
       .map((r) => ({ date: r.date, e1rm: r.e1rmKg, topSingleKg: r.topSingleKg }));
     out[lift] = rollingSeries(sessions, windowDays);
+  }
+  return out;
+}
+
+/**
+ * "Actual" chart series per lift: the heaviest single lifted up to each day a
+ * single was done. All time, not windowed, so each line ends on the lift's best
+ * single and matches the actual total. A lift you've made doesn't expire, so
+ * there are no breaks.
+ */
+export function bestSingleSeries<L extends string>(
+  singles: readonly BestSingle<L>[],
+  lifts: readonly L[],
+): Record<L, LiftSeriesPoint[]> {
+  const out = {} as Record<L, LiftSeriesPoint[]>;
+  for (const lift of lifts) {
+    const sorted = singles.filter((s) => s.lift === lift).sort((a, b) => a.date.localeCompare(b.date));
+    let best = 0;
+    out[lift] = sorted.map((s, i) => {
+      best = Math.max(best, s.weightKg);
+      return {
+        date: s.date,
+        kg: best,
+        sessionKg: s.weightKg,
+        breakBefore: false,
+        daysSincePrevious: i > 0 ? dayNumber(s.date) - dayNumber(sorted[i - 1]!.date) : null,
+      };
+    });
   }
   return out;
 }

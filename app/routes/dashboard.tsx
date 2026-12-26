@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
+import { BasisToggle, useBasis } from "~/components/BasisToggle";
 import { Delta } from "~/components/Delta";
 import { HeroNumber } from "~/components/HeroNumber";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
 import { LIFTS, SCORE_LABEL, scoreTotal, type Lift } from "~/disciplines/powerlifting";
 import { prEvents, type BestSingle } from "~/domain/history";
-import { currentBests, DEFAULT_WINDOW_DAYS, liftSeries, nearestBodyweight, totalOf } from "~/domain/totals";
+import { bestSingleSeries, currentBests, DEFAULT_WINDOW_DAYS, liftSeries, nearestBodyweight, totalOf } from "~/domain/totals";
+import { basisFromCookie } from "~/lib/basis";
 import { formatDate, formatPoints, formatSet, formatWeight } from "~/lib/format";
 import { loadLiftData } from "~/lib/lift-data.server";
 import { requireUserId } from "~/lib/session.server";
@@ -46,6 +48,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const singlesTotal = totalOf(LIFTS, Object.fromEntries(LIFTS.flatMap((l) => (bestSingle[l] ? [[l, bestSingle[l]!.weightKg]] : []))));
 
   return {
+    basis: basisFromCookie(request.headers.get("Cookie")),
     unit: user.unitPref,
     equipment: user.equipment,
     windowDays: DEFAULT_WINDOW_DAYS,
@@ -60,13 +63,12 @@ export async function loader({ request }: Route.LoaderArgs) {
     singlesTotal: {
       kg: singlesTotal,
       gl: gl(singlesTotal),
-      dates: LIFTS.map((l) => bestSingle[l]?.date).filter((d) => d !== undefined),
     },
     bodyweight,
     glBlockedBy,
     scoreLabel: SCORE_LABEL[user.scorePref],
     scoreKind: user.scorePref,
-    series: liftSeries(daily, LIFTS),
+    series: { estimated: liftSeries(daily, LIFTS), actual: bestSingleSeries(singles, LIFTS) },
     singles: singles.map((s) => ({ date: s.date, lift: s.lift, weightKg: s.weightKg, rpe: s.rpe })),
     prs: prEvents(daily, singles).slice(-8).reverse(),
   };
@@ -83,6 +85,15 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
   const [range, setRange] = useState<(typeof RANGES)[number]["id"]>("1y");
   const windowLabel = `${d.windowDays / 7} weeks`;
 
+  const [basis, setBasis] = useBasis(d.basis);
+  const actual = basis === "actual";
+  const totals = {
+    estimated: { ...d.total, label: "Estimated total", note: `best e1RMs, last ${windowLabel}` },
+    actual: { ...d.singlesTotal, label: "Actual total", note: "best singles, all time" },
+  };
+  const primary = totals[basis];
+  const secondary = totals[actual ? "estimated" : "actual"];
+
   const from = useMemo(() => {
     const days = RANGES.find((r) => r.id === range)?.days ?? null;
     return days === null ? null : new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
@@ -93,28 +104,35 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
       <h1 className={styles.visuallyHidden}>Dashboard</h1>
 
       <section className={styles.totals} aria-labelledby="total-heading">
-        <h2 id="total-heading" className={styles.eyebrow}>
-          Estimated total <span className={styles.eyebrowNote}>· best e1RMs, last {windowLabel}</span>
-        </h2>
-        {d.total.kg !== null ? (
+        <div className={styles.totalsHeader}>
+          <h2 id="total-heading" className={styles.eyebrow}>
+            {primary.label} <span className={styles.eyebrowNote}>· {primary.note}</span>
+          </h2>
+          <BasisToggle basis={basis} onChange={setBasis} />
+        </div>
+        {primary.kg !== null ? (
           <p className={styles.heroLine}>
-            <HeroNumber value={formatWeight(d.total.kg, d.unit, { suffix: false })} unit={d.unit} />
+            <HeroNumber value={formatWeight(primary.kg, d.unit, { suffix: false })} unit={d.unit} />
           </p>
         ) : (
-          <p className={styles.heroEmpty}>Train all three lifts within {windowLabel} to see a total.</p>
+          <p className={styles.heroEmpty}>
+            {actual
+              ? "Log a single on all three lifts to see your actual total."
+              : `Train all three lifts within ${windowLabel} to see a total.`}
+          </p>
         )}
         <div className={styles.totalsMeta}>
-          <GlLine gl={d.total.gl} label={d.scoreLabel} blockedBy={d.total.kg !== null ? d.glBlockedBy : null} bodyweight={d.bodyweight} unit={d.unit} />
-          {d.singlesTotal.kg !== null && (
+          <GlLine gl={primary.gl} label={d.scoreLabel} blockedBy={primary.kg !== null ? d.glBlockedBy : null} bodyweight={d.bodyweight} unit={d.unit} />
+          {secondary.kg !== null && (
             <div className={styles.secondaryTotal}>
               <h2 className={styles.label}>
-                Best singles total <span className={styles.muted}>· actual lifts, all time</span>
+                {secondary.label} <span className={styles.muted}>· {secondary.note}</span>
               </h2>
               <p className={styles.secondaryFigure}>
-                {formatWeight(d.singlesTotal.kg, d.unit)}
-                {d.singlesTotal.gl !== null && (
+                {formatWeight(secondary.kg, d.unit)}
+                {secondary.gl !== null && (
                   <span className={styles.secondaryScore}>
-                    {formatPoints(d.singlesTotal.gl)} {d.scoreLabel}
+                    {formatPoints(secondary.gl)} {d.scoreLabel}
                   </span>
                 )}
               </p>
@@ -124,7 +142,32 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
       </section>
 
       <section className={styles.tiles} aria-label="Lifts">
-        {d.lifts.map(({ lift, current, bestSingle, lastTrained }) => (
+        {d.lifts.map(({ lift, current, bestSingle, lastTrained }) => {
+          const maxStat = (
+            <div key="max">
+              <dt title={`Best in the last ${windowLabel}`}>Current max</dt>
+              <dd className={styles.figure}>{current ? formatWeight(current.e1rmKg, d.unit) : "—"}</dd>
+              <dd className={styles.muted}>
+                {current
+                  ? `${current.method === "actual" ? "Actual single" : `Est. from ${formatSet(current, d.unit)}`} · ${formatDate(current.date)}`
+                  : lastTrained
+                    ? `Nothing in the last ${windowLabel} (last ${formatDate(lastTrained)})`
+                    : "No sets yet"}
+              </dd>
+            </div>
+          );
+          const singleStat = (
+            <div key="single">
+              <dt>Best single</dt>
+              <dd className={styles.figure}>{bestSingle ? formatWeight(bestSingle.weightKg, d.unit) : "—"}</dd>
+              <dd className={styles.muted}>
+                {bestSingle
+                  ? `${formatDate(bestSingle.date)}${bestSingle.rpe !== null ? ` · RPE ${bestSingle.rpe}` : ""}`
+                  : "No singles logged"}
+              </dd>
+            </div>
+          );
+          return (
           <article key={lift} className={styles.tile}>
             <h2 className={styles.tileTitle}>
               <svg width="16" height="8" aria-hidden="true">
@@ -134,35 +177,15 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
                 {LIFT_META[lift].label}
               </Link>
             </h2>
-            <dl className={styles.stats}>
-              <div>
-                <dt title={`Best in the last ${windowLabel}`}>Current max</dt>
-                <dd className={styles.figure}>{current ? formatWeight(current.e1rmKg, d.unit) : "—"}</dd>
-                <dd className={styles.muted}>
-                  {current
-                    ? `${current.method === "actual" ? "Actual single" : `Est. from ${formatSet(current, d.unit)}`} · ${formatDate(current.date)}`
-                    : lastTrained
-                      ? `Nothing in the last ${windowLabel} (last ${formatDate(lastTrained)})`
-                      : "No sets yet"}
-                </dd>
-              </div>
-              <div>
-                <dt>Best single</dt>
-                <dd className={styles.figure}>{bestSingle ? formatWeight(bestSingle.weightKg, d.unit) : "—"}</dd>
-                <dd className={styles.muted}>
-                  {bestSingle
-                    ? `${formatDate(bestSingle.date)}${bestSingle.rpe !== null ? ` · RPE ${bestSingle.rpe}` : ""}`
-                    : "No singles logged"}
-                </dd>
-              </div>
-            </dl>
+            <dl className={styles.stats}>{actual ? [singleStat, maxStat] : [maxStat, singleStat]}</dl>
           </article>
-        ))}
+          );
+        })}
       </section>
 
       <section className={styles.card} aria-labelledby="chart-heading">
         <div className={styles.chartHeader}>
-          <h2 id="chart-heading" className={styles.sectionTitle}>Estimated 1RM over time</h2>
+          <h2 id="chart-heading" className={styles.sectionTitle}>{actual ? "Best single over time" : "Estimated 1RM over time"}</h2>
           <div className={styles.segmented} role="radiogroup" aria-label="Date range">
             {RANGES.map((r) => (
               <button
@@ -180,7 +203,8 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
         </div>
         <LiftTrendChart
           lifts={LIFTS.map((l) => ({ id: l, ...LIFT_META[l] }))}
-          series={d.series}
+          basis={basis}
+          series={d.series[basis]}
           singles={d.singles}
           unit={d.unit}
           windowDays={d.windowDays}
