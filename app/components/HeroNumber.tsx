@@ -1,11 +1,5 @@
-import { useEffect, useState } from "react";
+import { useFirstPlay } from "~/lib/use-first-play";
 import styles from "./HeroNumber.module.css";
-
-// The roll-in plays on a full page load (first visit or refresh) only. This
-// module stays loaded across client-side navigation, so once it has played,
-// returning to the page shows the number straight away. A refresh reloads
-// the module and the animation plays again.
-let hasPlayed = false;
 
 /**
  * A large figure whose digits roll up from 0 like an odometer. The final
@@ -14,13 +8,8 @@ let hasPlayed = false;
  * without waiting for JavaScript and never flashes the wrong number.
  */
 export function HeroNumber({ value, unit }: { value: string; unit: string }) {
-  // Decided once per mount: true on the server render and the hydrating client
-  // render (so they match), false when mounted later by client navigation.
-  // Re-renders never change it, so a roll in progress is never cut short.
-  const [animate] = useState(() => !hasPlayed);
-  useEffect(() => {
-    hasPlayed = true;
-  }, []);
+  // Full page load only: returning to the page shows the number straight away.
+  const animate = useFirstPlay("hero");
 
   let digitIndex = 0;
   return (

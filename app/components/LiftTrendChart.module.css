@@ -46,6 +46,44 @@
   fill: var(--text);
 }
 
+/* Intro: the clip window over the lines and dots widens from the left, then the
+   end labels fade in. Until it plays the data is hidden, but only when scripts
+   can run and motion is welcome; otherwise the chart is simply there. */
+.reveal {
+  transform-box: fill-box;
+  transform-origin: left;
+}
+
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .waiting .reveal {
+    transform: scaleX(0);
+  }
+
+  .waiting .endLabel {
+    opacity: 0;
+  }
+
+  .playing .reveal {
+    animation: draw 1.4s cubic-bezier(0.3, 0.6, 0.2, 1) both;
+  }
+
+  .playing .endLabel {
+    animation: appear 0.4s ease-out 1s both;
+  }
+}
+
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 .hit {
   cursor: crosshair;
   outline: none;
