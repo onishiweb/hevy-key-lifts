@@ -98,6 +98,8 @@ export const workouts = pgTable(
     routineId: text(),
     /** Hevy's updated_at, to skip unchanged workouts on resync. */
     updatedAt: timestamp({ withTimezone: true }).notNull(),
+    /** When a sync last saw this workout in Hevy. Rows a full sync didn't see were deleted in Hevy. */
+    syncedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     // Original Hevy payload, so data can be reprocessed without a resync.
     raw: jsonb().notNull(),
   },

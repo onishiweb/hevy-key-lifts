@@ -94,3 +94,13 @@ export function toBodyweightRow(
   }
   return { userId, date: m.date, kg, source: "hevy" };
 }
+
+/**
+ * Can workouts a full sync didn't see be deleted? Only if the run saw at least
+ * as many as Hevy reports. Pages are newest-first, so a deletion in Hevy during
+ * the run shifts later pages and can hide a real workout; then "unseen" would
+ * include it, so we keep everything and let the next full sync catch up.
+ */
+export function canPruneUnseen(seen: number, hevyTotal: number): boolean {
+  return seen >= hevyTotal;
+}

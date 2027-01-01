@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { db } from "~/db/client.server";
 import { bodyweights, sets, syncState, workouts } from "~/db/schema";
 import { HevyApiError, hevyGet } from "~/hevy/client.server";
@@ -9,7 +9,7 @@ import type {
   HevyWorkout,
   HevyWorkoutsPage,
 } from "~/hevy/types";
-import { toBodyweightRow, toSetRows, toWorkoutRow } from "./mapping";
+import { canPruneUnseen, toBodyweightRow, toSetRows, toWorkoutRow } from "./mapping";
 
 // Initial (full) sync of a user's Hevy history. Runs inside a Netlify
 // Background Function (15 min limit). It's resumable via sync_state.next_page,
@@ -95,6 +95,7 @@ async function saveWorkouts(userId: string, page: HevyWorkout[]) {
         routineId: sql.raw(`excluded."routine_id"`),
         updatedAt: sql.raw(`excluded."updated_at"`),
         raw: sql.raw(`excluded."raw"`),
+        syncedAt: sql`now()`,
       },
       // Never let one user's sync touch another user's row.
       setWhere: eq(workouts.userId, userId),
@@ -159,6 +160,23 @@ async function syncBodyweights(userId: string) {
   }
 }
 
+/** Delete this user's workouts (and, by cascade, sets) that the run since `since` didn't see. */
+async function pruneUnseenWorkouts(userId: string, since: Date, hevyTotal: number) {
+  const [seen] = await db
+    .select({ n: count() })
+    .from(workouts)
+    .where(and(eq(workouts.userId, userId), gte(workouts.syncedAt, since)));
+  if (!canPruneUnseen(seen?.n ?? 0, hevyTotal)) {
+    console.warn(`Sync for ${userId}: saw ${seen?.n} of ${hevyTotal} workouts; not pruning this run`);
+    return;
+  }
+  const removed = await db
+    .delete(workouts)
+    .where(and(eq(workouts.userId, userId), lt(workouts.syncedAt, since)))
+    .returning({ id: workouts.id });
+  if (removed.length) console.log(`Sync for ${userId}: removed ${removed.length} workouts deleted in Hevy`);
+}
+
 function heartbeat(userId: string, patch: Partial<typeof syncState.$inferInsert> = {}) {
   return db
     .update(syncState)
@@ -216,6 +234,9 @@ export async function runInitialSync(
       }
       page = 1;
     }
+
+    // Workouts deleted in Hevy since the last sync weren't seen by this run.
+    if (state.startedAt) await pruneUnseenWorkouts(userId, state.startedAt, total);
 
     await syncBodyweights(userId);
 
