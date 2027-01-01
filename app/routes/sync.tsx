@@ -5,7 +5,7 @@ import { db } from "~/db/client.server";
 import { syncState } from "~/db/schema";
 import { requireUserId } from "~/lib/session.server";
 import { isStale } from "~/lib/sync-status";
-import { enqueueInitialSync } from "~/sync/trigger.server";
+import { enqueueSync } from "~/sync/trigger.server";
 import type { Route } from "./+types/sync";
 import styles from "./sync.module.css";
 
@@ -32,7 +32,8 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 export async function action({ request }: Route.ActionArgs) {
   const userId = await requireUserId(request);
-  await enqueueInitialSync(userId, new URL(request.url).origin);
+  const full = (await request.formData()).get("mode") === "full";
+  await enqueueSync(userId, new URL(request.url).origin, full ? "full" : "auto");
   return redirect("/sync");
 }
 
@@ -65,9 +66,11 @@ export default function Sync({ loaderData }: Route.ComponentProps) {
       {active && (
         <section aria-live="polite">
           <p>
-            {loaderData.status === "queued" || total === null
+            {loaderData.status === "queued"
               ? "Starting…"
-              : `Syncing workouts: ${synced} of ${total}`}
+              : !loaderData.resumable || total === null
+                ? "Checking Hevy for new or changed workouts…"
+                : `Syncing workouts: ${synced} of ${total}`}
           </p>
           <div
             className={styles.track}
@@ -96,7 +99,10 @@ export default function Sync({ loaderData }: Route.ComponentProps) {
           <p>
             <Link to="/dashboard">Continue to dashboard</Link>
           </p>
-          <SyncButton label="Sync everything again" disabled={submitting} />
+          <p className={styles.muted}>
+            New workouts come in automatically. Re-import everything if something looks out of step with Hevy.
+          </p>
+          <SyncButton label="Sync everything again" full disabled={submitting} />
         </section>
       )}
 
@@ -140,9 +146,10 @@ export default function Sync({ loaderData }: Route.ComponentProps) {
   );
 }
 
-function SyncButton({ label, disabled }: { label: string; disabled: boolean }) {
+function SyncButton({ label, disabled, full = false }: { label: string; disabled: boolean; full?: boolean }) {
   return (
     <Form method="post">
+      {full && <input type="hidden" name="mode" value="full" />}
       <button type="submit" className={styles.button} disabled={disabled}>
         {label}
       </button>

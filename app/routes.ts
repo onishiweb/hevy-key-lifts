@@ -17,6 +17,7 @@ export default [
   route("theme", "routes/theme.ts"),
   route("timezone", "routes/timezone.ts"),
   route("basis", "routes/basis.ts"),
+  route("webhooks/hevy", "routes/webhooks.hevy.ts"),
   route("healthz", "routes/healthz.ts"),
   route("dev/hevy", "routes/dev.hevy.ts"),
   route("dev/lifts", "routes/dev.lifts.tsx"),

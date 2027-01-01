@@ -8,7 +8,7 @@ import { HevyOAuthError, resolveRedirectUri } from "~/hevy/oauth";
 import { env } from "~/lib/env.server";
 import { commitSession, getSession, oauthStateCookie } from "~/lib/session.server";
 import { shouldSyncAfterConnect } from "~/lib/sync-after-connect";
-import { enqueueInitialSync } from "~/sync/trigger.server";
+import { enqueueSync } from "~/sync/trigger.server";
 import type { Route } from "./+types/auth.callback";
 
 function sameState(a: unknown, b: string | null): boolean {
@@ -64,7 +64,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     // Also after a failed sync (e.g. the "reauth" error that sent them here), so
     // reconnecting clears it; the sync resumes where the failed run stopped.
     const sync = shouldSyncAfterConnect(state ?? null);
-    if (sync) await enqueueInitialSync(userId, url.origin);
+    if (sync) await enqueueSync(userId, url.origin);
     const next = !user?.onboardedAt ? "/onboarding" : sync ? "/sync" : "/";
     return redirect(next, { headers });
   } catch (error) {

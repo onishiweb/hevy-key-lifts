@@ -1,5 +1,5 @@
 // Pure mapping from Hevy responses to DB rows. All weights stay in kg.
-import type { HevyBodyMeasurement, HevyWorkout } from "~/hevy/types";
+import type { HevyBodyMeasurement, HevyWorkout, HevyWorkoutEvent } from "~/hevy/types";
 
 export type WorkoutRow = {
   id: string;
@@ -103,4 +103,53 @@ export function toBodyweightRow(
  */
 export function canPruneUnseen(seen: number, hevyTotal: number): boolean {
   return seen >= hevyTotal;
+}
+
+export type SyncMode = "auto" | "full";
+
+/**
+ * Full sync (page through everything) or incremental (read /workouts/events)?
+ * Incremental only once a full sync has finished and left an events cursor,
+ * and never in the middle of a full sync (next_page set), which must finish.
+ */
+export function syncKind(
+  state: { lastSyncedAt: Date | null; nextPage: number | null; eventsSince: Date | null } | null,
+  mode: SyncMode,
+): "full" | "incremental" {
+  if (mode === "full" || !state?.lastSyncedAt || state.nextPage !== null || !state.eventsSince) return "full";
+  return "incremental";
+}
+
+/** Opening the app checks Hevy for new workouts if the last sync is older than this. */
+export const SYNC_ON_VISIT_AFTER_MS = 15 * 60_000;
+
+/** Should opening a page start a quick sync? Only from a settled, finished state. */
+export function isSyncDue(
+  state: { status: string; lastSyncedAt: Date | null; nextPage: number | null } | null,
+  now = Date.now(),
+): boolean {
+  return (
+    state?.status === "idle" &&
+    state.lastSyncedAt !== null &&
+    state.nextPage === null &&
+    now - state.lastSyncedAt.getTime() > SYNC_ON_VISIT_AFTER_MS
+  );
+}
+
+/**
+ * Reduce workout events (newest first, possibly several per workout across
+ * pages) to the latest state of each workout: save it, or delete it.
+ */
+export function latestEvents(events: readonly HevyWorkoutEvent[]): { save: HevyWorkout[]; deleteIds: string[] } {
+  const seen = new Set<string>();
+  const save: HevyWorkout[] = [];
+  const deleteIds: string[] = [];
+  for (const e of events) {
+    const id = e.type === "updated" ? e.workout.id : e.id;
+    if (seen.has(id)) continue; // an older event for a workout we've already decided
+    seen.add(id);
+    if (e.type === "updated") save.push(e.workout);
+    else deleteIds.push(id);
+  }
+  return { save, deleteIds };
 }

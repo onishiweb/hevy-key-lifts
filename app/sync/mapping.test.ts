@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HevyWorkout } from "~/hevy/types";
-import { canPruneUnseen, setId, toBodyweightRow, toSetRows, toWorkoutRow } from "./mapping";
+import { canPruneUnseen, isSyncDue, latestEvents, setId, syncKind, toBodyweightRow, toSetRows, toWorkoutRow } from "./mapping";
 
 const workout: HevyWorkout = {
   id: "w1",
@@ -121,5 +121,50 @@ describe("canPruneUnseen", () => {
     // A deletion mid-run can shift pages and hide a real workout: keep everything.
     expect(canPruneUnseen(596, 597)).toBe(false);
     expect(canPruneUnseen(0, 0)).toBe(true); // everything deleted in Hevy
+  });
+});
+
+describe("syncKind", () => {
+  const done = { lastSyncedAt: new Date(), nextPage: null, eventsSince: new Date() };
+  it("reads events once a full sync has finished", () => {
+    expect(syncKind(done, "auto")).toBe("incremental");
+  });
+  it("does a full sync when asked, the first time, mid-way, or with no cursor", () => {
+    expect(syncKind(done, "full")).toBe("full");
+    expect(syncKind(null, "auto")).toBe("full");
+    expect(syncKind({ ...done, lastSyncedAt: null }, "auto")).toBe("full");
+    expect(syncKind({ ...done, nextPage: 7 }, "auto")).toBe("full");
+    expect(syncKind({ ...done, eventsSince: null }, "auto")).toBe("full");
+  });
+});
+
+describe("isSyncDue", () => {
+  const now = Date.parse("2027-01-02T12:00:00Z");
+  const at = (min: number) => new Date(now - min * 60_000);
+  it("is due when idle and the last sync is over 15 minutes old", () => {
+    expect(isSyncDue({ status: "idle", lastSyncedAt: at(16), nextPage: null }, now)).toBe(true);
+    expect(isSyncDue({ status: "idle", lastSyncedAt: at(14), nextPage: null }, now)).toBe(false);
+  });
+  it("never starts from a running, failed, unfinished or never-synced state", () => {
+    expect(isSyncDue({ status: "running", lastSyncedAt: at(60), nextPage: null }, now)).toBe(false);
+    expect(isSyncDue({ status: "error", lastSyncedAt: at(60), nextPage: null }, now)).toBe(false);
+    expect(isSyncDue({ status: "idle", lastSyncedAt: at(60), nextPage: 3 }, now)).toBe(false);
+    expect(isSyncDue({ status: "idle", lastSyncedAt: null, nextPage: null }, now)).toBe(false);
+    expect(isSyncDue(null, now)).toBe(false);
+  });
+});
+
+describe("latestEvents", () => {
+  const w = (id: string, title = id) => ({ id, title }) as HevyWorkout;
+  it("keeps only the newest event per workout", () => {
+    const { save, deleteIds } = latestEvents([
+      { type: "deleted", id: "a" }, // newest: a was deleted after it was edited
+      { type: "updated", workout: w("b", "b v2") },
+      { type: "updated", workout: w("a") },
+      { type: "updated", workout: w("b", "b v1") },
+      { type: "updated", workout: w("c") },
+    ]);
+    expect(deleteIds).toEqual(["a"]);
+    expect(save.map((x) => x.title)).toEqual(["b v2", "c"]);
   });
 });

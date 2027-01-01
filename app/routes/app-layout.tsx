@@ -6,6 +6,9 @@ import { db } from "~/db/client.server";
 import { syncState, users } from "~/db/schema";
 import { requireUserId } from "~/lib/session.server";
 import { syncStatusFrom } from "~/lib/sync-status";
+import { SyncWatcher } from "~/components/SyncWatcher";
+import { isSyncDue } from "~/sync/mapping";
+import { syncOnVisit } from "~/sync/trigger.server";
 import type { Route } from "./+types/app-layout";
 
 // Layout for signed-in pages: the app bar plus the page. Its loader re-runs on
@@ -16,6 +19,10 @@ export async function loader({ request }: Route.LoaderArgs) {
     db.select().from(syncState).where(eq(syncState.userId, userId)),
     db.select({ timeZone: users.timeZone }).from(users).where(eq(users.id, userId)),
   ]);
+  // Opening the app picks up workouts logged since the last sync.
+  if (state && isSyncDue(state) && (await syncOnVisit(userId, new URL(request.url).origin))) {
+    return { status: { kind: "syncing" as const, synced: 0, total: null }, needsTimeZone: !user?.timeZone };
+  }
   return { status: syncStatusFrom(state ?? null), needsTimeZone: !user?.timeZone };
 }
 
@@ -24,6 +31,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
     <>
       <AppNav status={loaderData.status} />
       <TimeZoneDetector needed={loaderData.needsTimeZone} />
+      <SyncWatcher syncing={loaderData.status.kind === "syncing"} />
       <Outlet />
     </>
   );
