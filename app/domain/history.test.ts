@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { powerlifting, type Lift } from "~/disciplines/powerlifting";
 import type { MappingOverride } from "./classifier";
 import { epley } from "./e1rm";
-import { bestSingles, dailyBests, dailySingles, prEvents, utcDay, withRunningPr } from "./history";
+import { bestSinglePerLift, dailyBests, dailySingles, prEvents, utcDay, withRunningPr } from "./history";
+
+// The pages get each lift's best single this way: per-day singles, then the best per lift.
+const bestSingles = (...args: Parameters<typeof dailySingles<Lift>>) => bestSinglePerLift(dailySingles(...args));
 import type { LoggedSet } from "./types";
 
 const at = (iso: string) => new Date(iso);
@@ -137,7 +140,7 @@ describe("withRunningPr", () => {
   });
 });
 
-describe("bestSingles", () => {
+describe("bestSinglePerLift (via dailySingles)", () => {
   it("returns the heaviest actual single per competition lift, regardless of RPE", () => {
     const best = bestSingles(
       [

@@ -3,7 +3,7 @@ import { data, Link } from "react-router";
 import { BasisToggle, useBasis } from "~/components/BasisToggle";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
 import { LIFTS, type Lift } from "~/disciplines/powerlifting";
-import type { DailyBest } from "~/domain/history";
+import { bestSinglePerLift, type DailyBest } from "~/domain/history";
 import { bestSingleSeries, currentBests, DEFAULT_WINDOW_DAYS, liftSeries, variationSummaries } from "~/domain/totals";
 import { basisFromCookie } from "~/lib/basis";
 import { formatDate, formatSet, formatWeight } from "~/lib/format";
@@ -35,10 +35,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const current = currentBests(daily, today)[lift] ?? null;
   const bestEver = competition.reduce<DailyBest<Lift> | null>((a, r) => (!a || r.e1rmKg > a.e1rmKg ? r : a), null);
   const liftSingles = singles.filter((s) => s.lift === lift);
-  const bestSingle = liftSingles.reduce<(typeof liftSingles)[number] | null>(
-    (a, s) => (!a || s.weightKg > a.weightKg || (s.weightKg === a.weightKg && s.date > a.date) ? s : a),
-    null,
-  );
+  const bestSingle = bestSinglePerLift(liftSingles)[lift] ?? null;
   const windowStart = new Date(Date.parse(`${today}T00:00:00Z`) - DEFAULT_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
 
   return {
