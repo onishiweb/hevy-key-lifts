@@ -32,6 +32,8 @@ export type E1rmMethod = "rpe" | "epley" | "actual";
 /** One logged set, as stored in `sets`. Weights are kg. */
 export type LoggedSet = {
   performedAt: Date;
+  /** Calendar day of the session in the user's time zone ("YYYY-MM-DD"). Falls back to the UTC day. */
+  day?: string;
   exerciseTemplateId: string;
   exerciseTitle: string;
   setType: string;

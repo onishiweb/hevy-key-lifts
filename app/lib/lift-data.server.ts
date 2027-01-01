@@ -4,7 +4,14 @@ import { db } from "~/db/client.server";
 import { bodyweights, exerciseMapping, sets, syncState, users } from "~/db/schema";
 import { powerlifting, type Lift } from "~/disciplines/powerlifting";
 import type { MappingOverride } from "~/domain/classifier";
-import { dailyBests, dailySingles } from "~/domain/history";
+import { dailyBests, dailySingles, dayIn } from "~/domain/history";
+import { userTimeZone } from "~/lib/time-zone";
+
+/** The zone a user's days are counted in (UTC until one is stored). */
+export async function getUserTimeZone(userId: string): Promise<string> {
+  const [user] = await db.select({ timeZone: users.timeZone }).from(users).where(eq(users.id, userId));
+  return userTimeZone({ timeZone: user?.timeZone ?? null });
+}
 
 /**
  * Everything the lift views compute from: the user, their synced sets run
@@ -17,7 +24,7 @@ export async function loadLiftData(userId: string) {
   if (!user) throw redirect("/");
   if (!user.onboardedAt) throw redirect("/onboarding");
 
-  const [[sync], logged, mappings, bws] = await Promise.all([
+  const [[sync], rows, mappings, bws] = await Promise.all([
     db.select().from(syncState).where(eq(syncState.userId, userId)),
     db
       .select({
@@ -36,6 +43,10 @@ export async function loadLiftData(userId: string) {
   ]);
   if (!sync?.lastSyncedAt) throw redirect("/sync");
 
+  // Each set's calendar day in the user's time zone, worked out once here.
+  const timeZone = userTimeZone(user);
+  const logged = rows.map((s) => ({ ...s, day: dayIn(s.performedAt, timeZone) }));
+
   const overrides = new Map<string, MappingOverride<Lift>>(
     mappings.map((m) => [m.exerciseTemplateId, { lift: m.lift, kind: m.kind }]),
   );
@@ -48,6 +59,7 @@ export async function loadLiftData(userId: string) {
     daily: dailyBests(logged, powerlifting, overrides),
     singles: dailySingles(logged, powerlifting, overrides),
     bodyweights: bws,
-    today: new Date().toISOString().slice(0, 10),
+    timeZone,
+    today: dayIn(new Date(), timeZone),
   };
 }

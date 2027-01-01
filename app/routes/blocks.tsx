@@ -2,10 +2,9 @@ import { data, Form, Link, redirect, useNavigation, useSubmit } from "react-rout
 import { Delta } from "~/components/Delta";
 import { LIFTS, powerlifting, type Lift } from "~/disciplines/powerlifting";
 import { blockStats, decodeReason, type BlockLiftStats, type BlockReason } from "~/domain/blocks";
-import { utcDay } from "~/domain/history";
 import { ensureBlocks, mergeIntoPrevious, renameBlock, resuggestBlocks, splitBlock } from "~/lib/blocks.server";
 import { formatDate, formatSet, formatWeight, type Unit } from "~/lib/format";
-import { loadLiftData } from "~/lib/lift-data.server";
+import { getUserTimeZone, loadLiftData } from "~/lib/lift-data.server";
 import { requireUserId } from "~/lib/session.server";
 import type { Route } from "./+types/blocks";
 import styles from "./blocks.module.css";
@@ -24,10 +23,10 @@ const DAY_MS = 86_400_000;
 
 export async function loader({ request }: Route.LoaderArgs) {
   const userId = await requireUserId(request);
-  const { user, logged, overrides, daily, today } = await loadLiftData(userId);
-  const stored = await ensureBlocks(userId);
+  const { user, logged, overrides, daily, today, timeZone } = await loadLiftData(userId);
+  const stored = await ensureBlocks(userId, timeZone);
 
-  const trainingDates = [...new Set(logged.map((s) => utcDay(s.performedAt)))].sort();
+  const trainingDates = [...new Set(logged.map((s) => s.day))].sort();
 
   const blocks = stored.map((b, i) => {
     const end = b.endDate ?? today;
@@ -72,7 +71,7 @@ export async function action({ request }: Route.ActionArgs) {
     if (!(await splitBlock(userId, id, String(form.get("date") ?? "")))) {
       return data({ error: "Pick a session date inside the block." }, { status: 400 });
     }
-  } else if (intent === "resuggest") await resuggestBlocks(userId);
+  } else if (intent === "resuggest") await resuggestBlocks(userId, await getUserTimeZone(userId));
   else return data({ error: "Unknown action." }, { status: 400 });
 
   const back = new URL(request.url);

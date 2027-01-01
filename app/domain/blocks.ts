@@ -1,6 +1,6 @@
 import { classifyExercise, type MappingOverride } from "./classifier";
 import { MAX_REPS_FOR_ESTIMATE } from "./e1rm";
-import { utcDay, type DailyBest } from "./history";
+import { setDay, type DailyBest } from "./history";
 import { DEFAULT_WINDOW_DAYS, maxAsOf } from "./totals";
 import type { Discipline, LoggedSet } from "./types";
 
@@ -197,7 +197,7 @@ export function blockStats<L extends string>(
   const intensitySum = {} as Record<L, number>;
   const maxCache = new Map<string, number | null>();
   for (const set of sets) {
-    const day = dayNumber(utcDay(set.performedAt));
+    const day = dayNumber(setDay(set));
     if (day < start || day > end) continue;
     if (set.setType === "warmup" || set.setType === "dropset") continue;
     if (set.weightKg === null || !(set.weightKg > 0) || set.reps === null || set.reps < 1) continue;

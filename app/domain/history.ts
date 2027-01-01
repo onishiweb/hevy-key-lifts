@@ -25,6 +25,24 @@ export function utcDay(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** Calendar day ("YYYY-MM-DD") of an instant in an IANA time zone. */
+export function dayIn(d: Date, timeZone: string): string {
+  let f = dayFormats.get(timeZone);
+  if (!f) {
+    // en-CA formats dates as YYYY-MM-DD.
+    f = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    dayFormats.set(timeZone, f);
+  }
+  return f.format(d);
+}
+
+/** The day a set counts on: precomputed in the user's time zone, else its UTC day. */
+export function setDay(set: { performedAt: Date; day?: string }): string {
+  return set.day ?? utcDay(set.performedAt);
+}
+
 /**
  * Per-day best e1RM, split into competition (one series per lift, combining
  * e.g. sumo and conventional) and variations (one series per template).
@@ -55,7 +73,7 @@ export function dailyBests<L extends string>(
     const estimate = estimateE1rm(set);
     if (!estimate) continue;
 
-    const date = utcDay(set.performedAt);
+    const date = setDay(set);
     const key =
       c.kind === "competition"
         ? `${date}|${c.lift}|competition`
@@ -142,7 +160,7 @@ export function bestSingles<L extends string>(
     }
     if (c.lift === null || c.kind !== "competition") continue;
 
-    const date = utcDay(set.performedAt);
+    const date = setDay(set);
     const current = best[c.lift];
     if (current && (current.weightKg > set.weightKg || (current.weightKg === set.weightKg && current.date >= date))) {
       continue;
@@ -176,7 +194,7 @@ export function dailySingles<L extends string>(
       classification.set(set.exerciseTemplateId, c);
     }
     if (c.lift === null || c.kind !== "competition") continue;
-    const date = utcDay(set.performedAt);
+    const date = setDay(set);
     const key = `${date}|${c.lift}`;
     const current = best.get(key);
     if (current && current.weightKg >= set.weightKg) continue;
