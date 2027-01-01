@@ -7,6 +7,7 @@ import { completeConnect } from "~/hevy/connect.server";
 import { HevyOAuthError, resolveRedirectUri } from "~/hevy/oauth";
 import { env } from "~/lib/env.server";
 import { commitSession, getSession, oauthStateCookie } from "~/lib/session.server";
+import { shouldSyncAfterConnect } from "~/lib/sync-after-connect";
 import { enqueueInitialSync } from "~/sync/trigger.server";
 import type { Route } from "./+types/auth.callback";
 
@@ -54,12 +55,17 @@ export async function loader({ request }: Route.LoaderArgs) {
     // First connection: start the import straight away so it runs while the
     // user answers onboarding (PLAN: landing to first chart in under 30 s).
     const [[state], [user]] = await Promise.all([
-      db.select({ lastSyncedAt: syncState.lastSyncedAt }).from(syncState).where(eq(syncState.userId, userId)),
+      db
+        .select({ status: syncState.status, lastSyncedAt: syncState.lastSyncedAt })
+        .from(syncState)
+        .where(eq(syncState.userId, userId)),
       db.select({ onboardedAt: users.onboardedAt }).from(users).where(eq(users.id, userId)),
     ]);
-    const neverSynced = !state?.lastSyncedAt;
-    if (neverSynced) await enqueueInitialSync(userId, url.origin);
-    const next = !user?.onboardedAt ? "/onboarding" : neverSynced ? "/sync" : "/";
+    // Also after a failed sync (e.g. the "reauth" error that sent them here), so
+    // reconnecting clears it; the sync resumes where the failed run stopped.
+    const sync = shouldSyncAfterConnect(state ?? null);
+    if (sync) await enqueueInitialSync(userId, url.origin);
+    const next = !user?.onboardedAt ? "/onboarding" : sync ? "/sync" : "/";
     return redirect(next, { headers });
   } catch (error) {
     console.error(`Hevy connect failed: ${String(error)}`);
