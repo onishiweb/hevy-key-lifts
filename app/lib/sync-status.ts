@@ -16,6 +16,8 @@ type StateForStatus = {
   syncedWorkouts: number;
   totalWorkouts: number | null;
   error: string | null;
+  /** Set while a full sync pages through history; null for an incremental run. */
+  nextPage?: number | null;
 };
 
 /**
@@ -39,7 +41,9 @@ export function syncStatusFrom(
   if (state.status === "queued" || state.status === "running") {
     return isStale(state, now)
       ? { kind: "stalled", synced: state.syncedWorkouts, total: state.totalWorkouts }
-      : { kind: "syncing", synced: state.syncedWorkouts, total: state.totalWorkouts };
+      : state.nextPage === null
+        ? { kind: "syncing", synced: 0, total: null } // incremental: no progress count to show
+        : { kind: "syncing", synced: state.syncedWorkouts, total: state.totalWorkouts };
   }
   return state.lastSyncedAt ? { kind: "synced", lastSyncedAt: state.lastSyncedAt.toISOString() } : { kind: "never" };
 }

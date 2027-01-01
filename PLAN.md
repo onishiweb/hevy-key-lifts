@@ -37,7 +37,7 @@ Target categories: Niche solution (primary), Data visualization, Insight. Also i
 | Hosting | Netlify (`@netlify/vite-plugin-react-router`) |
 | DB | Netlify DB (Neon Postgres) + Drizzle ORM |
 | Initial sync | Netlify Background Function (15 min limit) |
-| Incremental sync | Hevy webhook if available → otherwise Scheduled Function + sync-on-visit |
+| Incremental sync | `/v1/workouts/events` since a cursor, started by the Hevy webhook (`/webhooks/hevy`), on visit (>15 min since last sync) and by a 6-hourly Scheduled Function |
 | Charts | visx |
 | Share images | Satori + `@resvg/resvg-wasm` in a Netlify Function; cache PNGs in Netlify Blobs |
 | Styling | CSS Modules or vanilla-extract, with design tokens defined up front |
@@ -139,7 +139,7 @@ Keep `raw` jsonb on workouts so the data can be reprocessed without a resync. In
 /settings         exercise mapping, blocks, units, disconnect + delete data
 ```
 
-Netlify functions: `sync-initial-background`, `sync-incremental` (scheduled, plus a webhook if available), `card` (PNG generation).
+Netlify functions: `sync-background` (incremental or full sync for one user), `sync-scheduled` (every 6 h), `card` (PNG generation).
 
 ---
 
@@ -175,7 +175,7 @@ Every card carries the app name and URL, since cards are the main distribution c
 ### Week 3 — 4–10 Jan: Share + Meet
 - [ ] Card function, the three core cards, Blobs caching.
 - [ ] Meet mode.
-- [ ] Incremental sync.
+- [x] Incremental sync.
 - [ ] Onboard 5–10 beta lifters; collect feedback.
 
 ### Week 4 — 11–16 Jan: Polish + submit

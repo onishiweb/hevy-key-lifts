@@ -17,18 +17,18 @@ import { canPruneUnseen, toBodyweightRow, toSetRows, toWorkoutRow } from "./mapp
 
 const PAGE_SIZE = 10; // Hevy max for /v1/workouts and /v1/body_measurements
 /** Pause between requests. The 1,000 req / 5 min limit is per IP, shared by all users. */
-const REQUEST_GAP_MS = 350;
+export const REQUEST_GAP_MS = 350;
 /** A running sync whose heartbeat is older than this is considered dead. */
 export { STALE_AFTER_MS };
 /** How far back to start the events cursor, to cover clock skew and in-flight saves. */
-const EVENTS_OVERLAP_MS = 5 * 60_000;
+export const EVENTS_OVERLAP_MS = 5 * 60_000;
 
 export type SyncOutcome = "done" | "continue" | "skipped" | "error";
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Retry rate limits and transient Hevy errors with backoff. */
-async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+export async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
   const delays = [2_000, 10_000, 30_000, 60_000];
   for (let attempt = 0; ; attempt++) {
     try {
@@ -49,8 +49,9 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
  * Take the per-user sync lease. Starts a fresh run, or resumes one that
  * stopped part-way (next_page set). Returns null if another live run holds it.
  */
-async function claim(userId: string) {
-  const free = and(
+/** The user's sync row, if no live run holds it. Shared by full and incremental runs. */
+export function leaseFree(userId: string) {
+  return and(
     eq(syncState.userId, userId),
     or(
       inArray(syncState.status, ["idle", "queued", "error"]),
@@ -58,6 +59,9 @@ async function claim(userId: string) {
       lt(syncState.heartbeatAt, sql`now() - make_interval(secs => ${STALE_AFTER_MS / 1000})`),
     ),
   );
+}
+
+async function claim(userId: string) {
   const [row] = await db
     .update(syncState)
     .set({
@@ -72,12 +76,12 @@ async function claim(userId: string) {
         then now() - make_interval(secs => ${EVENTS_OVERLAP_MS / 1000})
         else ${syncState.eventsSince} end`,
     })
-    .where(free)
+    .where(leaseFree(userId))
     .returning();
   return row ?? null;
 }
 
-async function saveWorkouts(userId: string, page: HevyWorkout[]) {
+export async function saveWorkouts(userId: string, page: HevyWorkout[]) {
   if (page.length === 0) return;
   const workoutRows = page.map((w) => toWorkoutRow(w, userId));
   const setRows = page.flatMap((w) => toSetRows(w, userId));
@@ -133,8 +137,9 @@ async function saveWorkouts(userId: string, page: HevyWorkout[]) {
     );
 }
 
-async function syncBodyweights(userId: string) {
-  for (let page = 1; ; page++) {
+/** Bodyweights, newest first. An incremental sync only needs the first page. */
+export async function syncBodyweights(userId: string, maxPages = Infinity) {
+  for (let page = 1; page <= maxPages; page++) {
     const data = await withRetry(() =>
       hevyGet<HevyBodyMeasurementsPage>(userId, "/v1/body_measurements", {
         page,
@@ -177,7 +182,7 @@ async function pruneUnseenWorkouts(userId: string, since: Date, hevyTotal: numbe
   if (removed.length) console.log(`Sync for ${userId}: removed ${removed.length} workouts deleted in Hevy`);
 }
 
-function heartbeat(userId: string, patch: Partial<typeof syncState.$inferInsert> = {}) {
+export function heartbeat(userId: string, patch: Partial<typeof syncState.$inferInsert> = {}) {
   return db
     .update(syncState)
     .set({ ...patch, heartbeatAt: sql`now()` })
@@ -253,18 +258,23 @@ export async function runInitialSync(
       .where(eq(syncState.userId, userId));
     return "done";
   } catch (error) {
-    const message =
-      error instanceof HevyReauthRequired
-        ? "reauth"
-        : error instanceof HevyApiError
-          ? `Hevy returned ${error.status}. Try again in a few minutes.`
-          : "Sync failed unexpectedly. Try again.";
-    console.error(`Initial sync failed for ${userId}: ${String(error)}`);
-    // Keep next_page so a retry resumes where this run stopped.
-    await db
-      .update(syncState)
-      .set({ status: "error", error: message, heartbeatAt: null })
-      .where(eq(syncState.userId, userId));
-    return "error";
+    // Keeps next_page, so a retry resumes where this run stopped.
+    return failSync(userId, "Full", error);
   }
+}
+
+/** Record a failed run so the app shows it (and "reauth" asks to reconnect). */
+export async function failSync(userId: string, kind: string, error: unknown): Promise<"error"> {
+  const message =
+    error instanceof HevyReauthRequired
+      ? "reauth"
+      : error instanceof HevyApiError
+        ? `Hevy returned ${error.status}. Try again in a few minutes.`
+        : "Sync failed unexpectedly. Try again.";
+  console.error(`${kind} sync failed for ${userId}: ${String(error)}`);
+  await db
+    .update(syncState)
+    .set({ status: "error", error: message, heartbeatAt: null })
+    .where(eq(syncState.userId, userId));
+  return "error";
 }
