@@ -24,7 +24,8 @@ export async function enqueueInitialSync(userId: string, origin: string): Promis
   await db.insert(syncState).values({ userId }).onConflictDoNothing();
   const [queued] = await db
     .update(syncState)
-    .set({ status: "queued", error: null })
+    // The heartbeat lets a queued sync that never gets picked up show as stalled (with Resume).
+    .set({ status: "queued", error: null, heartbeatAt: sql`now()` })
     .where(
       and(
         eq(syncState.userId, userId),

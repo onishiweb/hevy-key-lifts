@@ -9,25 +9,35 @@ export type SyncStatus =
 
 export const STALE_AFTER_MS = 2 * 60_000;
 
+type StateForStatus = {
+  status: "idle" | "queued" | "running" | "error";
+  lastSyncedAt: Date | null;
+  heartbeatAt: Date | null;
+  syncedWorkouts: number;
+  totalWorkouts: number | null;
+  error: string | null;
+};
+
+/**
+ * A queued or running sync whose heartbeat went quiet: the background run died,
+ * or never started. Queuing and every step of a run write the heartbeat, so a
+ * sync that stays queued without being picked up goes stale too.
+ */
+export function isStale(state: Pick<StateForStatus, "status" | "heartbeatAt">, now = Date.now()): boolean {
+  if (state.status !== "queued" && state.status !== "running") return false;
+  return !state.heartbeatAt || now - state.heartbeatAt.getTime() > STALE_AFTER_MS;
+}
+
 export function syncStatusFrom(
-  state: {
-    status: "idle" | "queued" | "running" | "error";
-    lastSyncedAt: Date | null;
-    heartbeatAt: Date | null;
-    syncedWorkouts: number;
-    totalWorkouts: number | null;
-    error: string | null;
-  } | null,
+  state: StateForStatus | null,
   now = Date.now(),
 ): SyncStatus {
   if (!state) return { kind: "never" };
   if (state.status === "error") {
     return state.error === "reauth" ? { kind: "reauth" } : { kind: "error", message: state.error };
   }
-  if (state.status === "queued") return { kind: "syncing", synced: state.syncedWorkouts, total: state.totalWorkouts };
-  if (state.status === "running") {
-    const stale = !state.heartbeatAt || now - state.heartbeatAt.getTime() > STALE_AFTER_MS;
-    return stale
+  if (state.status === "queued" || state.status === "running") {
+    return isStale(state, now)
       ? { kind: "stalled", synced: state.syncedWorkouts, total: state.totalWorkouts }
       : { kind: "syncing", synced: state.syncedWorkouts, total: state.totalWorkouts };
   }
