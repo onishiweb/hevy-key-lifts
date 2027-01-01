@@ -4,7 +4,7 @@ import { Form, Link, redirect, useNavigation, useRevalidator } from "react-route
 import { db } from "~/db/client.server";
 import { syncState } from "~/db/schema";
 import { requireUserId } from "~/lib/session.server";
-import { STALE_AFTER_MS } from "~/sync/initial.server";
+import { isStale } from "~/lib/sync-status";
 import { enqueueInitialSync } from "~/sync/trigger.server";
 import type { Route } from "./+types/sync";
 import styles from "./sync.module.css";
@@ -18,9 +18,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const [state] = await db.select().from(syncState).where(eq(syncState.userId, userId));
   if (!state) return { status: "never" as const };
 
-  const stale =
-    state.status === "running" &&
-    (!state.heartbeatAt || Date.now() - state.heartbeatAt.getTime() > STALE_AFTER_MS);
+  const stale = isStale(state);
 
   return {
     status: stale ? ("stalled" as const) : state.status,
