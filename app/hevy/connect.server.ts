@@ -4,6 +4,7 @@ import { syncState, users } from "~/db/schema";
 import { env } from "~/lib/env.server";
 import { fetchUserInfo, type HevyUserInfo } from "./client.server";
 import { exchangeCode, HevyOAuthError } from "./oauth";
+import { profileFromHevy } from "./profile";
 import { saveTokens } from "./tokens.server";
 
 /**
@@ -35,15 +36,11 @@ export async function completeConnect(code: string, redirectUri: string): Promis
     throw new HevyOAuthError("invalid_response", 502, "Could not determine the Hevy user id");
   }
 
-  const profile = {
-    displayName: info.name || info.username || grant.username,
-    ...(info.weight_unit && { unitPref: info.weight_unit === "lbs" ? ("lb" as const) : ("kg" as const) }),
-  };
-
+  const profile = profileFromHevy(info, grant.username);
   const [user] = await db
     .insert(users)
-    .values({ hevyUserId, ...profile })
-    .onConflictDoUpdate({ target: users.hevyUserId, set: profile })
+    .values({ hevyUserId, ...profile.onCreate })
+    .onConflictDoUpdate({ target: users.hevyUserId, set: profile.onReconnect })
     .returning({ id: users.id });
   if (!user) throw new Error("User upsert returned no row");
 
