@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e6919215-6b95-40cb-9113-68d1aeb92ece",
+  "prevIds": [
+    "86d3ce38-737c-4015-ae64-bd05dc421a32"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workouts",
+        "synced_at"
+      ],
+      "writes": [
+        "s|col|public.workouts.synced_at",
+        "n|col|public.workouts.synced_at",
+        "e|col|public.workouts.synced_at"
+      ],
+      "reads": [
+        "n|tbl|public.workouts",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workouts",
+        "name": "synced_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

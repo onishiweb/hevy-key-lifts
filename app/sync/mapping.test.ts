@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HevyWorkout } from "~/hevy/types";
-import { setId, toBodyweightRow, toSetRows, toWorkoutRow } from "./mapping";
+import { canPruneUnseen, setId, toBodyweightRow, toSetRows, toWorkoutRow } from "./mapping";
 
 const workout: HevyWorkout = {
   id: "w1",
@@ -111,5 +111,15 @@ describe("toBodyweightRow", () => {
     expect(toBodyweightRow({ date: "2026-12-20", weight_kg: 0 }, "u1")).toBeNull();
     expect(toBodyweightRow({ date: "2026-12-20", weight_kg: null }, "u1")).toBeNull();
     expect(toBodyweightRow({ date: "20/12/2026", weight_kg: 90 }, "u1")).toBeNull();
+  });
+});
+
+describe("canPruneUnseen", () => {
+  it("prunes only when the run saw every workout Hevy reports", () => {
+    expect(canPruneUnseen(598, 598)).toBe(true);
+    expect(canPruneUnseen(599, 598)).toBe(true); // a workout added mid-run
+    // A deletion mid-run can shift pages and hide a real workout: keep everything.
+    expect(canPruneUnseen(596, 597)).toBe(false);
+    expect(canPruneUnseen(0, 0)).toBe(true); // everything deleted in Hevy
   });
 });
