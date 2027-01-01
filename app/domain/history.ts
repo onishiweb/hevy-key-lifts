@@ -137,42 +137,18 @@ export type BestSingle<L extends string> = {
 };
 
 /**
- * Heaviest completed 1-rep competition set per lift. Warmups and dropsets are
- * excluded; failure sets count (in Hevy "failure" means taken to failure, not
- * missed). Ties go to the most recent.
+ * Heaviest single per lift, from dailySingles() (which already applies the
+ * rules: competition lifts only, warmups and dropsets excluded, any RPE, failure
+ * sets count). Ties go to the most recent. The one place this is decided, for
+ * the tiles, the actual total and the lift pages.
  */
-export function bestSingles<L extends string>(
-  sets: readonly LoggedSet[],
-  discipline: Discipline<L>,
-  overrides?: ReadonlyMap<string, MappingOverride<L>>,
+export function bestSinglePerLift<L extends string>(
+  singles: readonly BestSingle<L>[],
 ): Partial<Record<L, BestSingle<L>>> {
-  const classification = new Map<string, ReturnType<typeof classifyExercise<L>>>();
   const best: Partial<Record<L, BestSingle<L>>> = {};
-
-  for (const set of sets) {
-    if (set.reps !== 1 || set.weightKg === null || !(set.weightKg > 0)) continue;
-    if (set.setType === "warmup" || set.setType === "dropset") continue;
-
-    let c = classification.get(set.exerciseTemplateId);
-    if (!c) {
-      c = classifyExercise({ templateId: set.exerciseTemplateId, title: set.exerciseTitle }, discipline, overrides);
-      classification.set(set.exerciseTemplateId, c);
-    }
-    if (c.lift === null || c.kind !== "competition") continue;
-
-    const date = setDay(set);
-    const current = best[c.lift];
-    if (current && (current.weightKg > set.weightKg || (current.weightKg === set.weightKg && current.date >= date))) {
-      continue;
-    }
-    best[c.lift] = {
-      lift: c.lift,
-      date,
-      weightKg: set.weightKg,
-      rpe: set.rpe,
-      exerciseTemplateId: set.exerciseTemplateId,
-      exerciseTitle: set.exerciseTitle,
-    };
+  for (const s of singles) {
+    const b = best[s.lift];
+    if (!b || s.weightKg > b.weightKg || (s.weightKg === b.weightKg && s.date > b.date)) best[s.lift] = s;
   }
   return best;
 }

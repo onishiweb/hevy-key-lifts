@@ -3,7 +3,7 @@ import { db } from "~/db/client.server";
 import { exerciseMapping, sets, users } from "~/db/schema";
 import { LIFTS, powerlifting, type Lift } from "~/disciplines/powerlifting";
 import { classifyExercise, type MappingOverride } from "~/domain/classifier";
-import { bestSingles, dailyBests, withRunningPr } from "~/domain/history";
+import { bestSinglePerLift, dailyBests, dailySingles, withRunningPr } from "~/domain/history";
 import { getUserId } from "~/lib/session.server";
 import type { Route } from "./+types/dev.lifts";
 
@@ -65,7 +65,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   return {
     setCount: logged.length,
-    singles: bestSingles(logged, powerlifting, overrides),
+    singles: bestSinglePerLift(dailySingles(logged, powerlifting, overrides)),
     competition: Object.fromEntries(
       LIFTS.map((lift) => [lift, rows.filter((r) => r.lift === lift && r.kind === "competition")]),
     ) as Record<Lift, typeof rows>,

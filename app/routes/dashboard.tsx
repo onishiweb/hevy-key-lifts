@@ -5,7 +5,7 @@ import { Delta } from "~/components/Delta";
 import { HeroNumber } from "~/components/HeroNumber";
 import { LiftTrendChart } from "~/components/LiftTrendChart";
 import { LIFTS, SCORE_LABEL, scoreTotal, type Lift } from "~/disciplines/powerlifting";
-import { prEvents, type BestSingle } from "~/domain/history";
+import { bestSinglePerLift, prEvents } from "~/domain/history";
 import { bestSingleSeries, currentBests, DEFAULT_WINDOW_DAYS, liftSeries, nearestBodyweight, totalOf } from "~/domain/totals";
 import { basisFromCookie } from "~/lib/basis";
 import { formatDate, formatPoints, formatSet, formatWeight } from "~/lib/format";
@@ -29,11 +29,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const { user, lastSyncedAt, daily, singles, bodyweights: bws, today } = await loadLiftData(userId);
 
   const current = currentBests(daily, today);
-  const bestSingle: Partial<Record<Lift, BestSingle<Lift>>> = {};
-  for (const s of singles) {
-    const b = bestSingle[s.lift];
-    if (!b || s.weightKg > b.weightKg || (s.weightKg === b.weightKg && s.date > b.date)) bestSingle[s.lift] = s;
-  }
+  const bestSingle = bestSinglePerLift(singles);
   const lastTrained: Partial<Record<Lift, string>> = {};
   for (const r of daily) if (r.kind === "competition") lastTrained[r.lift] = r.date;
 
