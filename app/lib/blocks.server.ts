@@ -5,10 +5,10 @@ import { blockEnds, encodeReason, suggestBlocks, type TrainingDay } from "~/doma
 
 export type StoredBlock = typeof blocks.$inferSelect;
 
-/** One entry per training day, with the routines used that day. */
-export async function trainingDays(userId: string): Promise<TrainingDay[]> {
+/** One entry per training day (in the user's time zone), with the routines used that day. */
+export async function trainingDays(userId: string, timeZone: string): Promise<TrainingDay[]> {
   const rows = await db
-    .select({ day: sql<string>`(${workouts.startedAt} at time zone 'UTC')::date::text`, routineId: workouts.routineId })
+    .select({ day: sql<string>`(${workouts.startedAt} at time zone ${timeZone})::date::text`, routineId: workouts.routineId })
     .from(workouts)
     .where(eq(workouts.userId, userId))
     .orderBy(asc(workouts.startedAt));
@@ -55,12 +55,12 @@ async function insertSuggestions(userId: string, days: TrainingDay[], after: str
  * boundaries that recent training created after it. Edited blocks are never
  * changed here.
  */
-export async function ensureBlocks(userId: string): Promise<StoredBlock[]> {
+export async function ensureBlocks(userId: string, timeZone: string): Promise<StoredBlock[]> {
   const existing = await listBlocks(userId);
   const latest = existing.at(-1);
   if (latest && latest.source === "user") return existing;
 
-  const days = await trainingDays(userId);
+  const days = await trainingDays(userId, timeZone);
   await insertSuggestions(userId, days, latest?.startDate ?? null);
   await normaliseBlockEnds(userId);
   return listBlocks(userId);
@@ -70,7 +70,7 @@ export async function ensureBlocks(userId: string): Promise<StoredBlock[]> {
  * Replace suggested blocks after the last block the user created or edited
  * with fresh suggestions. Nothing the user touched is removed.
  */
-export async function resuggestBlocks(userId: string) {
+export async function resuggestBlocks(userId: string, timeZone: string) {
   const [lastUserBlock] = await db
     .select({ startDate: blocks.startDate })
     .from(blocks)
@@ -81,7 +81,7 @@ export async function resuggestBlocks(userId: string) {
   await db
     .delete(blocks)
     .where(and(eq(blocks.userId, userId), eq(blocks.source, "auto"), after ? gt(blocks.startDate, after) : undefined));
-  await insertSuggestions(userId, await trainingDays(userId), after);
+  await insertSuggestions(userId, await trainingDays(userId, timeZone), after);
   await normaliseBlockEnds(userId);
 }
 

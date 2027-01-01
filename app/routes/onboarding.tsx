@@ -2,6 +2,9 @@ import { desc, eq, sql } from "drizzle-orm";
 import { ThemeToggle } from "~/components/ThemeToggle";
 import { useId, useState } from "react";
 import { data, Form, redirect, useNavigation } from "react-router";
+import { BrowserTimeZoneInput } from "~/components/TimeZone";
+import { dayIn } from "~/domain/history";
+import { isValidTimeZone, userTimeZone } from "~/lib/time-zone";
 import { db } from "~/db/client.server";
 import { bodyweights, syncState, users } from "~/db/schema";
 import { kgToLb } from "~/domain/units";
@@ -63,10 +66,14 @@ export async function action({ request }: Route.ActionArgs) {
   if (!parsed.ok) return data({ errors: parsed.errors }, { status: 400 });
 
   const { unit, sex, bodyweightKg, bodyweightFromHevy } = parsed.values;
+  // The browser's zone, unless one is already stored (Settings wins).
+  const browserZone = form.get("timeZone");
+  const [current] = await db.select({ timeZone: users.timeZone }).from(users).where(eq(users.id, userId));
+  const timeZone = current?.timeZone ?? (isValidTimeZone(browserZone) ? browserZone : null);
 
   await db
     .update(users)
-    .set({ unitPref: unit, sex, onboardedAt: sql`now()` })
+    .set({ unitPref: unit, sex, onboardedAt: sql`now()`, timeZone })
     .where(eq(users.id, userId));
 
   if (bodyweightKg !== null) {
@@ -76,7 +83,7 @@ export async function action({ request }: Route.ActionArgs) {
     // Edited or new: a manual entry for today, which Hevy syncs never overwrite.
     const row = fromHevy
       ? { userId, date: prefillDate, kg: bodyweightKg, source: "hevy" as const }
-      : { userId, date: new Date().toISOString().slice(0, 10), kg: bodyweightKg, source: "manual" as const };
+      : { userId, date: dayIn(new Date(), userTimeZone({ timeZone })), kg: bodyweightKg, source: "manual" as const };
     await db
       .insert(bodyweights)
       .values(row)
@@ -127,6 +134,7 @@ export default function Onboarding({ loaderData, actionData }: Route.ComponentPr
       </p>
 
       <Form method="post" className={styles.form} noValidate>
+        <BrowserTimeZoneInput />
         {prefill && <input type="hidden" name="prefillKg" value={prefill.kg} />}
         {prefill && <input type="hidden" name="prefillDate" value={prefill.date} />}
 

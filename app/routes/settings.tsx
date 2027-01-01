@@ -6,12 +6,13 @@ import { db } from "~/db/client.server";
 import { bodyweights, exerciseMapping, users } from "~/db/schema";
 import { LIFTS, powerlifting, type Lift } from "~/disciplines/powerlifting";
 import { classifyExercise, isStockTemplateId } from "~/domain/classifier";
-import { utcDay } from "~/domain/history";
+import { dayIn } from "~/domain/history";
 import { formatDate, formatWeight } from "~/lib/format";
 import { loadLiftData } from "~/lib/lift-data.server";
 import { choiceOptions, decodeChoice, encodeChoice } from "~/lib/mapping";
 import { parseBodyweight } from "~/lib/onboarding";
 import { requireUserId } from "~/lib/session.server";
+import { isValidTimeZone, userTimeZone } from "~/lib/time-zone";
 import { isTheme, THEMES, type Theme } from "~/lib/theme";
 import type { loader as rootLoader } from "~/root";
 import type { Route } from "./+types/settings";
@@ -36,7 +37,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   const byTemplate = new Map<string, { id: string; title: string; sets: number; last: string }>();
   for (const s of logged) {
-    const day = utcDay(s.performedAt);
+    const day = s.day;
     const e = byTemplate.get(s.exerciseTemplateId);
     if (!e) byTemplate.set(s.exerciseTemplateId, { id: s.exerciseTemplateId, title: s.exerciseTitle, sets: 1, last: day });
     else {
@@ -64,7 +65,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     .sort((a, b) => b.sets - a.sets || a.title.localeCompare(b.title));
 
   return {
-    profile: { unit: user.unitPref, sex: user.sex, equipment: user.equipment, score: user.scorePref },
+    profile: { unit: user.unitPref, sex: user.sex, equipment: user.equipment, score: user.scorePref, timeZone: user.timeZone },
+    timeZones: Intl.supportedValuesOf("timeZone"),
     bodyweight: latestBw ?? null,
     exercises,
   };
@@ -101,23 +103,25 @@ export async function action({ request }: Route.ActionArgs) {
     const sex = form.get("sex");
     const equipment = form.get("equipment");
     const score = form.get("score");
+    const timeZone = form.get("timeZone");
     if (
       (unit !== "kg" && unit !== "lb") ||
       (sex !== "m" && sex !== "f" && sex !== "unspecified") ||
       (equipment !== "raw" && equipment !== "equipped") ||
-      (score !== "gl" && score !== "dots")
+      (score !== "gl" && score !== "dots") ||
+      (timeZone !== "" && !isValidTimeZone(timeZone))
     ) {
       return data({ ok: false, section: "profile", error: "Choose an option for each setting." }, { status: 400 });
     }
     await db
       .update(users)
-      .set({ unitPref: unit, sex: sex === "unspecified" ? null : sex, equipment, scorePref: score })
+      .set({ unitPref: unit, sex: sex === "unspecified" ? null : sex, equipment, scorePref: score, timeZone: timeZone || null })
       .where(eq(users.id, userId));
     return { ok: true, section: "profile", saved: "Saved." };
   }
 
   if (intent === "bodyweight") {
-    const [user] = await db.select({ unit: users.unitPref }).from(users).where(eq(users.id, userId));
+    const [user] = await db.select({ unit: users.unitPref, timeZone: users.timeZone }).from(users).where(eq(users.id, userId));
     const parsed = parseBodyweight(form.get("bodyweight"), user?.unit ?? "kg");
     if ("error" in parsed || parsed.kg === null) {
       return data(
@@ -125,7 +129,7 @@ export async function action({ request }: Route.ActionArgs) {
         { status: 400 },
       );
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dayIn(new Date(), userTimeZone({ timeZone: user?.timeZone ?? null }));
     await db
       .insert(bodyweights)
       .values({ userId, date: today, kg: parsed.kg, source: "manual" })
@@ -228,6 +232,23 @@ export default function Settings({ loaderData: d, actionData }: Route.ComponentP
             options={[["gl", "IPF GL points"], ["dots", "DOTS"]]}
             help="GL is the IPF's official score (it differs for raw and equipped). DOTS is common in other federations."
           />
+          <div className={styles.fieldset}>
+            <label htmlFor="tz-select" className={styles.legend}>
+              Time zone
+            </label>
+            <select id="tz-select" name="timeZone" defaultValue={d.profile.timeZone ?? ""} className={styles.select}>
+              <option value="">UTC (not set)</option>
+              {d.timeZones.map((tz) => (
+                <option key={tz} value={tz}>
+                  {tz.replaceAll("_", " ")}
+                </option>
+              ))}
+            </select>
+            <p className={styles.help}>
+              Sessions are dated on this zone's calendar, so an evening workout isn't counted on the next day.
+              Detected from your browser the first time you used the app.
+            </p>
+          </div>
           <div className={styles.actions}>
             <button type="submit" className={styles.button} disabled={navigation.state !== "idle"}>
               Save profile

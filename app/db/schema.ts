@@ -46,6 +46,12 @@ export const users = pgTable("users", {
   equipment: equipment().notNull().default("raw"),
   /** Relative score shown with totals. PLAN: GL default, DOTS a toggle. */
   scorePref: scoreKind().notNull().default("gl"),
+  /**
+   * IANA time zone (e.g. "Europe/London") that sessions' calendar days are
+   * counted in. Detected from the browser once, changeable in Settings. Null
+   * means UTC.
+   */
+  timeZone: text(),
   /** Set when the user finishes (or skips through) onboarding. */
   onboardedAt: timestamp({ withTimezone: true }),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
