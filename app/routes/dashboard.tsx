@@ -49,6 +49,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     equipment: user.equipment,
     windowDays: DEFAULT_WINDOW_DAYS,
     lastSyncedAt: lastSyncedAt.toISOString(),
+    /** Nothing in their history counts as a competition lift (custom names not mapped yet?). */
+    noLiftsFound: Object.keys(lastTrained).length === 0,
     lifts: LIFTS.map((lift) => ({
       lift,
       current: current[lift] ?? null,
@@ -109,6 +111,12 @@ export default function Dashboard({ loaderData: d }: Route.ComponentProps) {
         {primary.kg !== null ? (
           <p className={styles.heroLine}>
             <HeroNumber value={formatWeight(primary.kg, d.unit, { suffix: false })} unit={d.unit} />
+          </p>
+        ) : d.noLiftsFound ? (
+          <p className={styles.heroEmpty}>
+            No squat, bench or deadlift found in your Hevy history yet. Key Lifts counts Hevy&apos;s Squat (Barbell), Bench
+            Press (Barbell) and Deadlift (Barbell or Sumo). Logged them under your own exercise names?{" "}
+            <Link to="/settings">Match them up in Settings</Link>.
           </p>
         ) : (
           <p className={styles.heroEmpty}>

@@ -49,6 +49,9 @@ const DAY_MS = 86_400_000;
 
 const toTime = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 const AXIS_FMT = new Intl.DateTimeFormat("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+/** Under ~4 months the ticks are days or weeks apart: label them with the day. */
+const AXIS_DAY_FMT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const DAY_TICKS_UNDER_MS = 120 * DAY_MS;
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -94,6 +97,15 @@ function statusAt(points: readonly ChartSeriesPoint[], date: string, windowDays:
     : { kind: "carried", kg: last.kg, since: last.date };
 }
 
+/** Under two weeks of data (even a single day) is centred in a two-week span. */
+const MIN_SPAN_MS = 14 * DAY_MS;
+function xDomain(start: string, end: string): [number, number] {
+  const [a, b] = [toTime(start), toTime(end)];
+  if (b - a >= MIN_SPAN_MS) return [a, b];
+  const mid = (a + b) / 2;
+  return [mid - MIN_SPAN_MS / 2, mid + MIN_SPAN_MS / 2];
+}
+
 export function LiftTrendChart({ lifts, basis = "estimated", series, singles, unit, windowDays, from, height: HEIGHT = 300, compact = false }: Props) {
   const MARGIN = compact ? COMPACT_MARGIN : FULL_MARGIN;
   const [wrapRef, width] = useWidth<HTMLDivElement>();
@@ -111,7 +123,10 @@ export function LiftTrendChart({ lifts, basis = "estimated", series, singles, un
     return [...set].sort();
   }, [lifts, series, singles]);
 
-  const start = from ?? allDates[0] ?? "";
+  // Start at the range's start, or at the first logged day if that's later, so
+  // a short history fills the chart instead of sitting at the right edge.
+  const first = allDates[0] ?? "";
+  const start = from && from > first ? from : first;
   const end = allDates[allDates.length - 1] ?? "";
   // Hover stops: training days inside the range.
   const stops = useMemo(() => allDates.filter((d) => d >= start), [allDates, start]);
@@ -131,7 +146,7 @@ export function LiftTrendChart({ lifts, basis = "estimated", series, singles, un
     const hi = shown.length ? Math.max(...shown) : 100;
     const pad = Math.max(5, (hi - lo) * 0.08);
     return {
-      x: scaleUtc({ domain: [toTime(start), Math.max(toTime(end), toTime(start) + DAY_MS)], range: [0, innerW] }),
+      x: scaleUtc({ domain: xDomain(start, end), range: [0, innerW] }),
       y: scaleLinear({ domain: [Math.max(0, lo - pad), hi + pad], range: [innerH, 0], nice: true }),
     };
   }, [lifts, series, singles, unit, start, end, innerW, innerH]);
@@ -168,7 +183,7 @@ export function LiftTrendChart({ lifts, basis = "estimated", series, singles, un
       <p className={styles.empty}>
         {actual
           ? "No competition singles in this range. Try a longer range, or switch to estimated."
-          : "No competition squat, bench or deadlift sets in this range."}
+          : "No competition sets in this range."}
       </p>
     );
   }
@@ -371,7 +386,7 @@ export function LiftTrendChart({ lifts, basis = "estimated", series, singles, un
             {labelsFit &&
               ends.map((e) => (
                 <text key={e.lift.id} x={innerW + 8} y={e.y} dy="0.32em" className={styles.endLabel}>
-                  {compact ? formatWeight(e.kg, unit, { suffix: false }) : `${e.lift.label} ${formatWeight(e.kg, unit, { suffix: false })}`}
+                  {compact || lifts.length === 1 ? formatWeight(e.kg, unit, { suffix: false }) : `${e.lift.label} ${formatWeight(e.kg, unit, { suffix: false })}`}
                 </text>
               ))}
 
@@ -393,7 +408,10 @@ export function LiftTrendChart({ lifts, basis = "estimated", series, singles, un
               numTicks={Math.max(2, Math.floor(innerW / 90))}
               stroke="var(--chart-grid)"
               hideTicks
-              tickFormat={(v) => AXIS_FMT.format(v as Date)}
+              tickFormat={(v) => {
+                const [d0, d1] = x.domain();
+                return (+d1! - +d0! < DAY_TICKS_UNDER_MS ? AXIS_DAY_FMT : AXIS_FMT).format(v as Date);
+              }}
               tickLabelProps={{ className: styles.tick, textAnchor: "middle", dy: 4 }}
             />
 

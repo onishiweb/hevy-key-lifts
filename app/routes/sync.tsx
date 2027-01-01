@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 import { db } from "~/db/client.server";
 import { syncState } from "~/db/schema";
+import { getUserTimeZone } from "~/lib/lift-data.server";
 import { requireUserId } from "~/lib/session.server";
 import { isStale } from "~/lib/sync-status";
 import { enqueueSync } from "~/sync/trigger.server";
@@ -24,7 +25,16 @@ export async function loader({ request }: Route.LoaderArgs) {
     status: stale ? ("stalled" as const) : state.status,
     synced: state.syncedWorkouts,
     total: state.totalWorkouts,
-    lastSyncedAt: state.lastSyncedAt?.toISOString() ?? null,
+    // Formatted here, in the user's zone: the server's locale and clock zone aren't theirs.
+    lastSyncedAt: state.lastSyncedAt
+      ? new Intl.DateTimeFormat("en-GB", {
+          timeZone: await getUserTimeZone(userId),
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(state.lastSyncedAt)
+      : null,
     error: state.error,
     resumable: state.nextPage !== null,
   };
@@ -91,9 +101,8 @@ export default function Sync({ loaderData }: Route.ComponentProps) {
       {loaderData.status === "idle" && (
         <section>
           <p>
-            Synced {total ?? synced} workouts
-            {loaderData.lastSyncedAt &&
-              ` · ${new Date(loaderData.lastSyncedAt).toLocaleString()}`}
+            Synced {total ?? synced} {(total ?? synced) === 1 ? "workout" : "workouts"}
+            {loaderData.lastSyncedAt && ` · last checked ${loaderData.lastSyncedAt}`}
             .
           </p>
           <p>
